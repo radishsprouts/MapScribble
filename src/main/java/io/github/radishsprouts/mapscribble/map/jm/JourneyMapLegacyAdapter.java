@@ -4,90 +4,30 @@ import com.mojang.blaze3d.platform.Window;
 import io.github.radishsprouts.mapscribble.MapScribble;
 import io.github.radishsprouts.mapscribble.geom.Projection;
 import io.github.radishsprouts.mapscribble.map.MapAdapter;
+import io.github.radishsprouts.mapscribble.map.MapIntegrations;
 import io.github.radishsprouts.mapscribble.map.ScreenMapHost;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
+import io.github.radishsprouts.mapscribble.map.api.JourneyMapView;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 
 /**
  * JourneyMap 5.10.x（v1 API 世代）向けの全画面マップ連携アダプター。
  * JourneyMap 6.0.0+（v2 API 世代）の ScribbleBridge が動いていない環境でフォールバックとして動作する。
+ *
+ * <p>地図 MOD の型には触れない（設計書 13.5）。View は {@link MapIntegrations} が形の Entry から受け取るもので、
+ * 形が無い構成・版が範囲の外・JourneyMap 5 が入っていない時は null になり、この adapter は何も処理しない。
  */
 public final class JourneyMapLegacyAdapter implements MapAdapter {
-    private static final String FULLSCREEN_CLASS = "journeymap.client.ui.fullscreen.Fullscreen";
-
-    private boolean reflectionInitialized;
-    private boolean available;
     /** 取得の失敗を記録したか。currentProjection は 1 フレームに複数回呼ばれるので、毎回出さない。 */
     private boolean projectionWarned;
     private boolean scrollWarned;
-    private Field gridRendererField;
-    private Method getCenterBlockXMethod;
-    private Method getCenterBlockZMethod;
-    private Method getUiStateMethod;
-    private Field blockSizeField;
-    private Field dimensionField;
-    private Method centerOnMethod;
-    private Field isScrollingField;
 
     public JourneyMapLegacyAdapter() {
-        // 遅延初期化のため、コンストラクタではクラスロードを行わない
     }
 
-    private synchronized void initReflection(Class<?> fsClass) {
-        if (reflectionInitialized) {
-            return;
-        }
-        reflectionInitialized = true;
-        try {
-            gridRendererField = findField(fsClass, "gridRenderer");
-            isScrollingField = findField(fsClass, "isScrolling");
-            centerOnMethod = findMethod(fsClass, "centerOn", double.class, double.class);
-
-            if (gridRendererField != null) {
-                Class<?> gridClass = gridRendererField.getType();
-                getCenterBlockXMethod = findMethod(gridClass, "getCenterBlockX");
-                getCenterBlockZMethod = findMethod(gridClass, "getCenterBlockZ");
-                getUiStateMethod = findMethod(gridClass, "getUIState");
-            }
-
-            // currentProjection が使うものすべてが揃って初めて「使える」。
-            // 1 つでも欠けた状態で available にすると、null の Method を呼んで NPE になる
-            available = centerOnMethod != null && gridRendererField != null
-                    && getCenterBlockXMethod != null && getCenterBlockZMethod != null
-                    && getUiStateMethod != null;
-        } catch (Throwable ignored) {
-            available = false;
-        }
-    }
-
-    private static Field findField(Class<?> clazz, String name) {
-        Class<?> c = clazz;
-        while (c != null && c != Object.class) {
-            try {
-                Field f = c.getDeclaredField(name);
-                f.setAccessible(true);
-                return f;
-            } catch (NoSuchFieldException e) {
-                c = c.getSuperclass();
-            }
-        }
-        return null;
-    }
-
-    private static Method findMethod(Class<?> clazz, String name, Class<?>... parameterTypes) {
-        Class<?> c = clazz;
-        while (c != null && c != Object.class) {
-            try {
-                Method m = c.getDeclaredMethod(name, parameterTypes);
-                m.setAccessible(true);
-                return m;
-            } catch (NoSuchMethodException e) {
-                c = c.getSuperclass();
-            }
-        }
-        return null;
+    /** 有効な連携の View。無ければ null（連携しない）。 */
+    private static JourneyMapView view() {
+        return MapIntegrations.journeyMapView();
     }
 
     @Override
@@ -99,23 +39,8 @@ public final class JourneyMapLegacyAdapter implements MapAdapter {
         if (ScreenMapHost.hasPrimaryBridge()) {
             return false;
         }
-        if (!screen.getClass().getName().equals(FULLSCREEN_CLASS)) {
-            return false;
-        }
-        initReflection(screen.getClass());
-        return available;
-    }
-
-    private Object getUiState(Screen screen) {
-        if (gridRendererField == null || getUiStateMethod == null) {
-            return null;
-        }
-        try {
-            Object grid = gridRendererField.get(screen);
-            return grid != null ? getUiStateMethod.invoke(grid) : null;
-        } catch (Exception e) {
-            return null;
-        }
+        JourneyMapView view = view();
+        return view != null && view.handles(screen);
     }
 
     @Override
@@ -123,30 +48,17 @@ public final class JourneyMapLegacyAdapter implements MapAdapter {
         if (!handles(screen)) {
             return null;
         }
+        JourneyMapView view = view();
         try {
-            Object grid = gridRendererField.get(screen);
-            if (grid == null) {
+            double cx = view.centerX(screen);
+            double cz = view.centerZ(screen);
+            double blockSize = view.blockSize(screen);
+            if (Double.isNaN(cx) || Double.isNaN(cz) || Double.isNaN(blockSize)) {
                 return null;
             }
-            // 戻りの型（Integer / Double）が版によって違っても落ちないよう Number で受ける
-            double cx = ((Number) getCenterBlockXMethod.invoke(grid)).doubleValue();
-            double cz = ((Number) getCenterBlockZMethod.invoke(grid)).doubleValue();
-
-            Object uiState = getUiState(screen);
-            if (uiState == null) {
-                return null;
-            }
-            if (blockSizeField == null) {
-                blockSizeField = findField(uiState.getClass(), "blockSize");
-            }
-            if (blockSizeField == null) {
-                return null;
-            }
-            double blockSize = blockSizeField.getDouble(uiState);
-
             Window window = Minecraft.getInstance().getWindow();
             return new Projection(cx, cz, blockSize, window.getWidth(), window.getHeight());
-        } catch (Exception e) {
+        } catch (Exception | LinkageError e) {
             if (!projectionWarned) {
                 projectionWarned = true;
                 MapScribble.LOGGER.warn("[MapScribble] JourneyMap 5.10 系の表示範囲を取得できませんでした: {}",
@@ -158,23 +70,19 @@ public final class JourneyMapLegacyAdapter implements MapAdapter {
 
     @Override
     public Object currentDimension(Screen screen) {
-        Object uiState = getUiState(screen);
-        if (uiState == null) {
+        if (!handles(screen)) {
             return null;
         }
         try {
-            if (dimensionField == null) {
-                dimensionField = findField(uiState.getClass(), "dimension");
-            }
-            return dimensionField != null ? dimensionField.get(uiState) : null;
-        } catch (Exception e) {
+            return view().dimension(screen);
+        } catch (Exception | LinkageError e) {
             return null;
         }
     }
 
     @Override
     public void scroll(Screen screen, double deltaPx, double deltaPy) {
-        if (!handles(screen) || centerOnMethod == null) {
+        if (!handles(screen)) {
             return;
         }
         try {
@@ -184,8 +92,8 @@ public final class JourneyMapLegacyAdapter implements MapAdapter {
             }
             double worldDx = proj.pixelsToWorld(deltaPx);
             double worldDz = proj.pixelsToWorld(deltaPy);
-            centerOnMethod.invoke(screen, proj.centerX() - worldDx, proj.centerZ() - worldDz);
-        } catch (Exception e) {
+            view().centerOn(screen, proj.centerX() - worldDx, proj.centerZ() - worldDz);
+        } catch (Exception | LinkageError e) {
             if (!scrollWarned) {
                 scrollWarned = true;
                 MapScribble.LOGGER.warn("[MapScribble] JourneyMap 5.10 系のスクロールに失敗しました: {}",
@@ -196,12 +104,12 @@ public final class JourneyMapLegacyAdapter implements MapAdapter {
 
     @Override
     public void suppressMapDrag(Screen screen) {
-        if (!handles(screen) || isScrollingField == null) {
+        if (!handles(screen)) {
             return;
         }
         try {
-            isScrollingField.set(screen, Boolean.FALSE);
-        } catch (Exception ignored) {
+            view().stopScrolling(screen);
+        } catch (Exception | LinkageError ignored) {
         }
     }
 
@@ -217,6 +125,7 @@ public final class JourneyMapLegacyAdapter implements MapAdapter {
     @Override
     public void onScreenClose(Screen screen) {
     }
+
     @Override
     public int toggleButtonX(Screen screen) {
         // JourneyMap Legacy は右上に Close ボタン（screen.width - 28）があるため、左隣に配置する
