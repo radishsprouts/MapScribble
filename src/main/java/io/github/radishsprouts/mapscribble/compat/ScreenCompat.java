@@ -28,6 +28,14 @@ public final class ScreenCompat {
     }
 
     /**
+     * 画面が描く部品の一覧（Screen の private な renderables）。Access Widener / Access Transformer で開けた
+     * フィールドを型付きで読む。
+     */
+    public static java.util.List<?> renderables(Screen screen) {
+        return screen.renderables;
+    }
+
+    /**
      * マウスカーソルの横位置を、MapScribble の座標（GUI 座標 × guiScale の物理ピクセル）で返す。
      * 画面表示中はイベントを介さずに、ゲームが保持しているカーソル位置をそのまま読む。
      */

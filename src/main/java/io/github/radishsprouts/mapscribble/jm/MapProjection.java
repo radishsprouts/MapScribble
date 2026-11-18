@@ -2,7 +2,11 @@ package io.github.radishsprouts.mapscribble.jm;
 
 import com.mojang.blaze3d.platform.Window;
 import io.github.radishsprouts.mapscribble.geom.Projection;
-import java.lang.reflect.Method;
+import io.github.radishsprouts.mapscribble.map.api.MapModRanges;
+import io.github.radishsprouts.mapscribble.map.api.ModVersions;
+import io.github.radishsprouts.mapscribble.map.api.VersionCompare;
+import java.util.Optional;
+import journeymap.client.ui.fullscreen.Fullscreen;
 import journeymap.api.v2.client.fullscreen.IFullscreen;
 import journeymap.api.v2.client.util.UIState;
 import net.minecraft.client.Minecraft;
@@ -12,22 +16,44 @@ import net.minecraft.client.Minecraft;
  * 変換の式そのものは geom/Projection にあり、ここは材料を JourneyMap から取るだけ。
  */
 final class MapProjection {
-    private static Method getCenterBlockXMethod;
-    private static Method getCenterBlockZMethod;
-    private static boolean reflectionTried;
+    /**
+     * 型付きの getCenterBlockX(boolean) が使えるか。null は未判定。
+     * 使えない版（jm6_center_min 未満）と、呼んだら LinkageError になった版は、UIState から読む経路に落とす。
+     */
+    private static volatile Boolean typedCenter;
 
     private MapProjection() {
     }
 
-    private static synchronized void initReflection(Class<?> clazz) {
-        if (reflectionTried) {
-            return;
+    private static boolean typedCenterAvailable() {
+        Boolean cached = typedCenter;
+        if (cached != null) {
+            return cached;
         }
-        reflectionTried = true;
+        boolean ok = true;
+        String min = MapModRanges.JM6_CENTER_MIN;
+        if (min != null) {
+            Optional<String> version = ModVersions.version("journeymap");
+            // 版が読めない・解釈できない時は型付きで試す（呼べなければ下の LinkageError で落とす）
+            if (version.isPresent() && VersionCompare.isParsable(version.get())) {
+                ok = VersionCompare.inRange(version.get(), min, null);
+            }
+        }
+        typedCenter = ok;
+        return ok;
+    }
+
+    /** 型付きで読む。使えない時は NaN。 */
+    private static double typedCenter(IFullscreen fullscreen, boolean z) {
+        if (!typedCenterAvailable() || !(fullscreen instanceof Fullscreen)) {
+            return Double.NaN;
+        }
         try {
-            getCenterBlockXMethod = clazz.getMethod("getCenterBlockX", boolean.class);
-            getCenterBlockZMethod = clazz.getMethod("getCenterBlockZ", boolean.class);
-        } catch (Throwable ignored) {
+            Fullscreen fs = (Fullscreen) fullscreen;
+            return z ? fs.getCenterBlockZ(true) : fs.getCenterBlockX(true);
+        } catch (LinkageError e) {
+            typedCenter = Boolean.FALSE;
+            return Double.NaN;
         }
     }
 
@@ -35,12 +61,9 @@ final class MapProjection {
         if (fullscreen == null) {
             return 0.0;
         }
-        initReflection(fullscreen.getClass());
-        if (getCenterBlockXMethod != null) {
-            try {
-                return (double) getCenterBlockXMethod.invoke(fullscreen, true);
-            } catch (Throwable ignored) {
-            }
+        double typed = typedCenter(fullscreen, false);
+        if (!Double.isNaN(typed)) {
+            return typed;
         }
         UIState state = fullscreen.getUiState();
         if (state != null) {
@@ -58,12 +81,9 @@ final class MapProjection {
         if (fullscreen == null) {
             return 0.0;
         }
-        initReflection(fullscreen.getClass());
-        if (getCenterBlockZMethod != null) {
-            try {
-                return (double) getCenterBlockZMethod.invoke(fullscreen, true);
-            } catch (Throwable ignored) {
-            }
+        double typed = typedCenter(fullscreen, true);
+        if (!Double.isNaN(typed)) {
+            return typed;
         }
         UIState state = fullscreen.getUiState();
         if (state != null) {
