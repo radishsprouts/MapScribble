@@ -3,155 +3,53 @@ package io.github.radishsprouts.mapscribble.map.ftb;
 import io.github.radishsprouts.mapscribble.MapScribble;
 import io.github.radishsprouts.mapscribble.geom.Projection;
 import io.github.radishsprouts.mapscribble.map.MapAdapter;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
+import io.github.radishsprouts.mapscribble.map.MapIntegrations;
+import io.github.radishsprouts.mapscribble.map.api.FtbLargeMapView;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 
 /**
- * FTB Chunks (LargeMapScreen) との連携アダプター。
- * FTB Library の ScreenWrapper から LargeMapScreen / RegionMapPanel を取得し、
- * リージョン座標系から Projection への変換、中ドラッグスクロール、grabbed フラグによるドラッグ抑止を行う。
+ * FTB Chunks (LargeMapScreen) との連携アダプター（設計書 13.5）。
+ *
+ * <p>FTB Chunks の型には触れない。生の値（領域の大きさ・スクロール位置・原点・ディメンション・ドラッグの停止）は
+ * {@link FtbLargeMapView} から受け取り、ここではリージョン座標系から Projection への換算だけを行う。
+ * View は形のソースセット（新しい形は Mixin の Accessor、古い形は public のメンバー）が実装し、
+ * {@link MapIntegrations} が {@code MapGate} を通った時だけ作る。FTB Chunks が無い・範囲の外・Accessor が
+ * 当たっていない版では View が null で、このアダプターは何も処理しない。
  */
 public final class FtbChunksAdapter implements MapAdapter {
-    // FTB Library 26.1 以降は ScreenWrapper が client.gui.widget パッケージへ移っている（旧版は ui パッケージ）。
-    // メソッド名（getGui 等）は新旧で同じなので、クラス名だけ両方を受け付ける
-    private static final String WRAPPER_CLASS_NEW = "dev.ftb.mods.ftblibrary.client.gui.widget.ScreenWrapper";
-    private static final String WRAPPER_CLASS_OLD = "dev.ftb.mods.ftblibrary.ui.ScreenWrapper";
-    private static final String LARGE_MAP_NEW = "dev.ftb.mods.ftbchunks.client.gui.map.LargeMapScreen";
-    private static final String LARGE_MAP_OLD = "dev.ftb.mods.ftbchunks.client.gui.LargeMapScreen";
-
-    private Method getGuiMethod;
-    private Field regionPanelField;
-    private Field grabbedField;
-    private Method getRegionTileSizeMethod;
-    private Method currentDimensionMethod;
-
-    private Method getScrollXMethod;
-    private Method getScrollYMethod;
-    private Method getXMethod;
-    private Method getYMethod;
-    private Method scrollToMethod;
-    private Field regionMinXField;
-    private Field regionMinZField;
-
-    private boolean reflectionInitialized;
-    private boolean available;
+    /** 明示された View（試験用）。null なら {@link MapIntegrations#ftbView()} を使う。 */
+    private final FtbLargeMapView explicitView;
     /** 取得の失敗を記録したか。currentProjection は 1 フレームに複数回呼ばれるので、毎回出さない。 */
     private boolean projectionWarned;
     private boolean scrollWarned;
 
     public FtbChunksAdapter() {
-        // 遅延初期化のため、コンストラクタではクラスロードを行わない
+        this(null);
     }
 
-    private synchronized void initReflection(Class<?> wrapperClass) {
-        if (reflectionInitialized) {
-            return;
-        }
-        reflectionInitialized = true;
-        try {
-            getGuiMethod = wrapperClass.getMethod("getGui");
-
-            Class<?> mapClass = null;
-            try {
-                mapClass = Class.forName(LARGE_MAP_NEW, false, wrapperClass.getClassLoader());
-            } catch (ClassNotFoundException e) {
-                mapClass = Class.forName(LARGE_MAP_OLD, false, wrapperClass.getClassLoader());
-            }
-
-            regionPanelField = findField(mapClass, "regionPanel");
-            grabbedField = findField(mapClass, "grabbed");
-            getRegionTileSizeMethod = findMethod(mapClass, "getRegionTileSize");
-            currentDimensionMethod = findMethod(mapClass, "currentDimension");
-
-            if (regionPanelField != null) {
-                Class<?> panelClass = regionPanelField.getType();
-                getScrollXMethod = findMethod(panelClass, "getScrollX");
-                getScrollYMethod = findMethod(panelClass, "getScrollY");
-                getXMethod = findMethod(panelClass, "getX");
-                getYMethod = findMethod(panelClass, "getY");
-                scrollToMethod = findMethod(panelClass, "scrollTo", double.class, double.class);
-                regionMinXField = findField(panelClass, "regionMinX");
-                regionMinZField = findField(panelClass, "regionMinZ");
-            }
-
-            available = (getGuiMethod != null && regionPanelField != null && getRegionTileSizeMethod != null);
-        } catch (Throwable ignored) {
-            available = false;
-        }
+    public FtbChunksAdapter(FtbLargeMapView view) {
+        this.explicitView = view;
     }
 
-    private static Field findField(Class<?> clazz, String name) {
-        Class<?> c = clazz;
-        while (c != null && c != Object.class) {
-            try {
-                Field f = c.getDeclaredField(name);
-                f.setAccessible(true);
-                return f;
-            } catch (NoSuchFieldException e) {
-                c = c.getSuperclass();
-            }
-        }
-        return null;
-    }
-
-    private static Method findMethod(Class<?> clazz, String name, Class<?>... parameterTypes) {
-        Class<?> c = clazz;
-        while (c != null && c != Object.class) {
-            try {
-                Method m = c.getDeclaredMethod(name, parameterTypes);
-                m.setAccessible(true);
-                return m;
-            } catch (NoSuchMethodException e) {
-                c = c.getSuperclass();
-            }
-        }
-        return null;
-    }
-
-    private Object getLargeMapScreen(Screen screen) {
-        if (screen == null) {
-            return null;
-        }
-        String wrapperName = screen.getClass().getName();
-        if (!wrapperName.equals(WRAPPER_CLASS_NEW) && !wrapperName.equals(WRAPPER_CLASS_OLD)) {
-            return null;
-        }
-        initReflection(screen.getClass());
-        if (!available) {
-            return null;
-        }
-        try {
-            Object gui = getGuiMethod.invoke(screen);
-            if (gui != null) {
-                String name = gui.getClass().getName();
-                if (name.equals(LARGE_MAP_NEW) || name.equals(LARGE_MAP_OLD)) {
-                    return gui;
-                }
-            }
-        } catch (Exception ignored) {
-        }
-        return null;
+    private FtbLargeMapView view() {
+        return explicitView != null ? explicitView : MapIntegrations.ftbView();
     }
 
     @Override
     public boolean handles(Screen screen) {
-        return getLargeMapScreen(screen) != null;
+        FtbLargeMapView view = view();
+        return screen != null && view != null && view.handles(screen);
     }
 
     @Override
     public Projection currentProjection(Screen screen) {
-        Object largeMap = getLargeMapScreen(screen);
-        if (largeMap == null) {
+        FtbLargeMapView view = view();
+        if (view == null || !view.handles(screen)) {
             return null;
         }
         try {
-            Object panel = regionPanelField.get(largeMap);
-            if (panel == null) {
-                return null;
-            }
-            int tileSize = (int) getRegionTileSizeMethod.invoke(largeMap);
+            int tileSize = view.regionTileSize(screen);
             if (tileSize <= 0) {
                 return null;
             }
@@ -165,17 +63,19 @@ public final class FtbChunksAdapter implements MapAdapter {
             double guiW = mc.getWindow().getGuiScaledWidth();
             double guiH = mc.getWindow().getGuiScaledHeight();
 
-            double scrollX = ((Number) getScrollXMethod.invoke(panel)).doubleValue() - ((Number) getXMethod.invoke(panel)).doubleValue();
-            double scrollY = ((Number) getScrollYMethod.invoke(panel)).doubleValue() - ((Number) getYMethod.invoke(panel)).doubleValue();
-
-            int minX = regionMinXField != null ? regionMinXField.getInt(panel) : 0;
-            int minZ = regionMinZField != null ? regionMinZField.getInt(panel) : 0;
+            double scrollX = view.panelScrollX(screen);
+            double scrollY = view.panelScrollY(screen);
+            int minX = view.regionMinX(screen);
+            int minZ = view.regionMinZ(screen);
 
             double pixelsPerBlock = (tileSize * guiScale) / 512.0;
             double centerWorldX = ((guiW / 2.0 + scrollX) / (double) tileSize + minX) * 512.0;
             double centerWorldZ = ((guiH / 2.0 + scrollY) / (double) tileSize + minZ) * 512.0;
 
             return new Projection(centerWorldX, centerWorldZ, pixelsPerBlock, winW, winH);
+        } catch (LinkageError | ClassCastException e) {
+            // 地図 MOD の内部が変わった場合は GuardedMapAdapter が連携ごと止める
+            throw e;
         } catch (Exception e) {
             if (!projectionWarned) {
                 projectionWarned = true;
@@ -188,36 +88,24 @@ public final class FtbChunksAdapter implements MapAdapter {
 
     @Override
     public Object currentDimension(Screen screen) {
-        Object largeMap = getLargeMapScreen(screen);
-        if (largeMap == null || currentDimensionMethod == null) {
+        FtbLargeMapView view = view();
+        if (view == null || !view.handles(screen)) {
             return null;
         }
-        try {
-            return currentDimensionMethod.invoke(largeMap);
-        } catch (Exception e) {
-            return null;
-        }
+        return view.dimension(screen);
     }
 
     @Override
     public void scroll(Screen screen, double deltaPx, double deltaPy) {
-        Object largeMap = getLargeMapScreen(screen);
-        if (largeMap == null || scrollToMethod == null) {
+        FtbLargeMapView view = view();
+        if (view == null || !view.handles(screen)) {
             return;
         }
         try {
-            Object panel = regionPanelField.get(largeMap);
-            if (panel == null) {
-                return;
-            }
             double guiScale = Minecraft.getInstance().getWindow().getGuiScale();
-            double deltaGx = deltaPx / guiScale;
-            double deltaGy = deltaPy / guiScale;
-
-            double curScrollX = ((Number) getScrollXMethod.invoke(panel)).doubleValue();
-            double curScrollY = ((Number) getScrollYMethod.invoke(panel)).doubleValue();
-
-            scrollToMethod.invoke(panel, curScrollX - deltaGx, curScrollY - deltaGy);
+            view.scrollBy(screen, deltaPx / guiScale, deltaPy / guiScale);
+        } catch (LinkageError | ClassCastException e) {
+            throw e;
         } catch (Exception e) {
             if (!scrollWarned) {
                 scrollWarned = true;
@@ -228,14 +116,11 @@ public final class FtbChunksAdapter implements MapAdapter {
 
     @Override
     public void suppressMapDrag(Screen screen) {
-        Object largeMap = getLargeMapScreen(screen);
-        if (largeMap == null || grabbedField == null) {
+        FtbLargeMapView view = view();
+        if (view == null || !view.handles(screen)) {
             return;
         }
-        try {
-            grabbedField.setInt(largeMap, 0);
-        } catch (Exception ignored) {
-        }
+        view.stopGrab(screen);
     }
 
     @Override
