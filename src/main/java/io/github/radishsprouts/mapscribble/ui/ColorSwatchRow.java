@@ -3,17 +3,9 @@ package io.github.radishsprouts.mapscribble.ui;
 import io.github.radishsprouts.mapscribble.compat.Texts;
 import io.github.radishsprouts.mapscribble.compat.Gfx;
 import io.github.radishsprouts.mapscribble.compat.GuiCompat;
+import io.github.radishsprouts.mapscribble.compat.WidgetBase;
 import java.util.List;
 import java.util.function.Consumer;
-import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.narration.NarrationElementOutput;
-import net.minecraft.network.chat.Component;
-
-//? if >=26.1 {
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-//?} else {
-/*import net.minecraft.client.gui.GuiGraphics;
-*///?}
 
 //? if >=1.21.11 {
 import net.minecraft.client.input.KeyEvent;
@@ -23,7 +15,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 /**
  * 編集ダイアログの色を選ぶ行。
  */
-public final class ColorSwatchRow extends AbstractWidget {
+public final class ColorSwatchRow extends WidgetBase {
     private static final int FOCUS_RING = 0xFFFFFFFF;
     private static final int SELECTED_BORDER = 0xFF000000;
     private static final int HOVER_BORDER = 0xFFA0A0A0;
@@ -44,7 +36,7 @@ public final class ColorSwatchRow extends AbstractWidget {
     }
 
     private int indexAt(double mouseX) {
-        int rel = (int) Math.round(mouseX) - getX();
+        int rel = (int) Math.round(mouseX) - left();
         if (rel < 0) {
             return -1;
         }
@@ -61,24 +53,17 @@ public final class ColorSwatchRow extends AbstractWidget {
         onChange.accept(selectedRgb);
     }
 
-    //? if >=26.1 {
     @Override
-    protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
-        renderSwatches(Gfx.of(g), mouseX, mouseY);
+    protected void drawContents(Gfx g, int mouseX, int mouseY, float partialTick) {
+        renderSwatches(g, mouseX, mouseY);
     }
-    //?} else {
-    /*@Override
-    protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderSwatches(Gfx.of(g), mouseX, mouseY);
-    }
-    *///?}
 
     private void renderSwatches(Gfx g, int mouseX, int mouseY) {
-        int hovered = isHovered() ? indexAt(mouseX) : -1;
+        int hovered = hovered() ? indexAt(mouseX) : -1;
         List<NoteColor> colors = NoteColor.list();
         for (int i = 0; i < colors.size(); i++) {
-            int x = getX() + i * EditLayout.SWATCH_STEP;
-            int y = getY();
+            int x = left() + i * EditLayout.SWATCH_STEP;
+            int y = top();
             int size = EditLayout.SWATCH_SIZE;
             boolean selected = colors.get(i).rgb() == selectedRgb;
             if (isFocused() && selected) {
@@ -91,13 +76,8 @@ public final class ColorSwatchRow extends AbstractWidget {
     }
 
     @Override
-    protected void updateWidgetNarration(NarrationElementOutput out) {
-        defaultButtonNarrationText(out);
-    }
-
-    @Override
     public boolean isMouseOver(double mouseX, double mouseY) {
-        return active && visible && indexAt(mouseX) >= 0 && mouseY >= getY() && mouseY < getY() + EditLayout.SWATCH_SIZE;
+        return active && visible && indexAt(mouseX) >= 0 && mouseY >= top() && mouseY < top() + EditLayout.SWATCH_SIZE;
     }
 
     //? if >=1.21.11 {
