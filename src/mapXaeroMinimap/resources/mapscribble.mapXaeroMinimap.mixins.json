@@ -1,0 +1,13 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "io.github.radishsprouts.mapscribble.map.xmm",
+  "compatibilityLevel": "JAVA_17",
+  "plugin": "io.github.radishsprouts.mapscribble.map.api.MapMixinPlugin",
+  "client": [
+    "MinimapPipRenderStateAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

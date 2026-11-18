@@ -112,7 +112,9 @@ extra["mapShapeAddMod"] = { ss: SourceSet, dep: Dependency ->
     Unit
 }
 extra["mapShapeAddJar"] = { ss: SourceSet, dep: Dependency ->
-    dependencies.add(remapCompileOnly(ss), dep)
+    // 同梱の jar（Xaero Lib・JourneyMap の API）は、取り出したファイルの依存。Loom の remap の構成（mod*CompileOnly）は
+    // ファイルの依存を classpath へ渡さないので、remap しない compileOnly へ載せる（使う型は Minecraft のメンバー名を含まない）
+    dependencies.add(ss.compileOnlyConfigurationName, dep)
     Unit
 }
 apply(from = rootProject.file("gradle/map-shapes.gradle.kts"))
