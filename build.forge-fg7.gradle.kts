@@ -20,6 +20,11 @@ sc.constants["fabric"] = false
 sc.constants["neoforge"] = false
 sc.constants["forge"] = true
 
+// 地図 MOD の形（13.5）ごとの Stonecutter の定数。versions/<構成>/gradle.properties に map_*_compile の行がある形だけ真
+for (shape in listOf("map_jm5", "map_xwm", "map_xmm", "map_xmm_legacy", "map_ftb", "map_ftb_legacy")) {
+    sc.constants[shape] = project.hasProperty("${shape}_compile")
+}
+
 val minecraftVersion: String = sc.current.version
 // 26.1 以降の Minecraft は非難読化なので、マッピングの指定が要らない
 val obfuscated = !sc.eval(minecraftVersion, ">=26.1")
@@ -56,6 +61,11 @@ repositories {
     mavenCentral()
     maven("https://maven.blamejared.com") { name = "BlameJared" }
     maven("https://api.modrinth.com/maven") { name = "Modrinth" }
+    // FTB Chunks・FTB Library（コンパイルだけに使う。地図 MOD の連携用）
+    maven("https://maven.ftb.dev/releases") {
+        name = "FTB"
+        content { includeGroup("dev.ftb.mods") }
+    }
 }
 
 minecraft {
@@ -97,6 +107,21 @@ java {
         languageVersion.set(JavaLanguageVersion.of(javaVer))
     }
 }
+
+// 地図 MOD の形ごとのソースセットと MapModRanges（gradle/map-shapes.gradle.kts）。
+// ForgeGradle 7 では、地図 MOD の jar は（開発用クライアントに載せる JourneyMap と同じく）普通の依存として compileOnly に載せる。
+// Minecraft と Forge は main と同じ configuration から借りる（形のソースセットのクラスパスは map-shapes が組む）
+extra["mapShapeLoader"] = "forge"
+extra["mapShapeSetup"] = { _: SourceSet -> }
+extra["mapShapeAddMod"] = { ss: SourceSet, dep: Dependency ->
+    dependencies.add(ss.compileOnlyConfigurationName, dep)
+    Unit
+}
+extra["mapShapeAddJar"] = { ss: SourceSet, dep: Dependency ->
+    dependencies.add(ss.compileOnlyConfigurationName, dep)
+    Unit
+}
+apply(from = rootProject.file("gradle/map-shapes.gradle.kts"))
 
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"

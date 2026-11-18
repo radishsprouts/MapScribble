@@ -19,6 +19,11 @@ sc.constants["fabric"] = false
 sc.constants["neoforge"] = true
 sc.constants["forge"] = false
 
+// 地図 MOD の形（13.5）ごとの Stonecutter の定数。versions/<構成>/gradle.properties に map_*_compile の行がある形だけ真
+for (shape in listOf("map_jm5", "map_xwm", "map_xmm", "map_xmm_legacy", "map_ftb", "map_ftb_legacy")) {
+    sc.constants[shape] = project.hasProperty("${shape}_compile")
+}
+
 val minecraftVersion: String = sc.current.version
 val javaVer = if (sc.eval(minecraftVersion, ">=26.1")) 25 else 21
 
@@ -43,6 +48,11 @@ repositories {
     mavenCentral()
     maven("https://maven.blamejared.com") { name = "BlameJared" }
     maven("https://api.modrinth.com/maven") { name = "Modrinth" }
+    // FTB Chunks・FTB Library（コンパイルだけに使う。地図 MOD の連携用）
+    maven("https://maven.ftb.dev/releases") {
+        name = "FTB"
+        content { includeGroup("dev.ftb.mods") }
+    }
 }
 
 neoForge {
@@ -87,6 +97,23 @@ java {
     }
 }
 
+// 地図 MOD の形ごとのソースセットと MapModRanges（gradle/map-shapes.gradle.kts）。
+// NeoForge は Minecraft の名前が実行時もそのまま（Mojang 名）なので、地図 MOD の jar は普通の compileOnly に載せる
+extra["mapShapeLoader"] = "neoforge"
+extra["mapShapeSetup"] = { ss: SourceSet ->
+    neoForge.addModdingDependenciesTo(ss)
+    neoForge.mods.getByName("mapscribble").sourceSet(ss)
+}
+extra["mapShapeAddMod"] = { ss: SourceSet, dep: Dependency ->
+    dependencies.add(ss.compileOnlyConfigurationName, dep)
+    Unit
+}
+extra["mapShapeAddJar"] = { ss: SourceSet, dep: Dependency ->
+    dependencies.add(ss.compileOnlyConfigurationName, dep)
+    Unit
+}
+apply(from = rootProject.file("gradle/map-shapes.gradle.kts"))
+
 tasks.withType<JavaCompile>().configureEach {
     options.release.set(javaVer)
 }
@@ -126,5 +153,16 @@ tasks.processResources {
     props.forEach { (key, value) -> inputs.property(key, value) }
     filesMatching("META-INF/*.toml") {
         expand(props)
+    }
+    // 形ごとの Mixin 設定（gradle/map-shapes.gradle.kts が実在するものだけ集める）を `[[mixins]]` として追記する。無ければ何もしない
+    @Suppress("UNCHECKED_CAST")
+    val mixinConfigs = project.extra["mapMixinConfigs"] as List<String>
+    inputs.property("map_mixin_configs", mixinConfigs)
+    if (mixinConfigs.isNotEmpty()) {
+        doLast {
+            val toml = File(destinationDir, "META-INF/neoforge.mods.toml")
+            val added = mixinConfigs.joinToString("") { "\n[[mixins]]\nconfig=\"$it\"\n" }
+            toml.writeText(toml.readText(Charsets.UTF_8) + added, Charsets.UTF_8)
+        }
     }
 }

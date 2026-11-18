@@ -22,6 +22,11 @@ sc.constants["fabric"] = true
 sc.constants["neoforge"] = false
 sc.constants["forge"] = false
 
+// 地図 MOD の形（13.5）ごとの Stonecutter の定数。versions/<構成>/gradle.properties に map_*_compile の行がある形だけ真
+for (shape in listOf("map_jm5", "map_xwm", "map_xmm", "map_xmm_legacy", "map_ftb", "map_ftb_legacy")) {
+    sc.constants[shape] = project.hasProperty("${shape}_compile")
+}
+
 val minecraftVersion: String = sc.current.version
 val javaVer = 25
 
@@ -47,6 +52,11 @@ repositories {
     mavenCentral()
     maven("https://maven.blamejared.com") { name = "BlameJared" }
     maven("https://api.modrinth.com/maven") { name = "Modrinth" }
+    // FTB Chunks・FTB Library（コンパイルだけに使う。地図 MOD の連携用）
+    maven("https://maven.ftb.dev/releases") {
+        name = "FTB"
+        content { includeGroup("dev.ftb.mods") }
+    }
 }
 
 // src/gametest: 実際のクライアントを起動する client gametest（`:<構成>:runClientGameTest` で動かす）。
@@ -103,6 +113,27 @@ java {
     }
 }
 
+// 地図 MOD の形ごとのソースセットと MapModRanges（gradle/map-shapes.gradle.kts）。
+// 26.x は非難読化なので、地図 MOD の jar は普通の compileOnly に載せる
+loom {
+    mods {
+        register("mapscribble") { sourceSet(sourceSets.main.get()) }
+    }
+}
+extra["mapShapeLoader"] = "fabric"
+extra["mapShapeSetup"] = { ss: SourceSet ->
+    loom.mods.getByName("mapscribble").sourceSet(ss)
+}
+extra["mapShapeAddMod"] = { ss: SourceSet, dep: Dependency ->
+    dependencies.add(ss.compileOnlyConfigurationName, dep)
+    Unit
+}
+extra["mapShapeAddJar"] = { ss: SourceSet, dep: Dependency ->
+    dependencies.add(ss.compileOnlyConfigurationName, dep)
+    Unit
+}
+apply(from = rootProject.file("gradle/map-shapes.gradle.kts"))
+
 tasks.withType<JavaCompile>().configureEach {
     options.release.set(javaVer)
 }
@@ -141,14 +172,19 @@ tasks.processResources {
     // journeymap エントリポイントのクラス（jm/MapScribblePlugin）がコンパイルされず、残すと JourneyMap 側から
     // 呼ばれて落ちる。そこで展開後の fabric.mod.json から journeymap エントリポイントを取り除く。
     // jm_api_version が有る構成では何もしない（出力は今までと一字も変わらない）
-    if (!hasJmApi) {
+    // 形ごとの Mixin 設定（gradle/map-shapes.gradle.kts が実在するものだけ集める）も同じ所で "mixins" に並べる。無ければ何もしない
+    @Suppress("UNCHECKED_CAST")
+    val mixinConfigs = project.extra["mapMixinConfigs"] as List<String>
+    inputs.property("map_mixin_configs", mixinConfigs)
+    if (!hasJmApi || mixinConfigs.isNotEmpty()) {
         doLast {
             val modJson = File(destinationDir, "fabric.mod.json")
             @Suppress("UNCHECKED_CAST")
             val root = JsonSlurper().parseText(modJson.readText(Charsets.UTF_8)) as MutableMap<String, Any?>
             @Suppress("UNCHECKED_CAST")
             val entrypoints = root["entrypoints"] as? MutableMap<String, Any?>
-            entrypoints?.remove("journeymap")
+            if (!hasJmApi) entrypoints?.remove("journeymap")
+            if (mixinConfigs.isNotEmpty()) root["mixins"] = mixinConfigs
             val generator = JsonGenerator.Options().disableUnicodeEscaping().build()
             modJson.writeText(JsonOutput.prettyPrint(generator.toJson(root)) + "\n", Charsets.UTF_8)
         }

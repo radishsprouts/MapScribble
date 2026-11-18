@@ -19,6 +19,11 @@ sc.constants["fabric"] = false
 sc.constants["neoforge"] = false
 sc.constants["forge"] = true
 
+// 地図 MOD の形（13.5）ごとの Stonecutter の定数。versions/<構成>/gradle.properties に map_*_compile の行がある形だけ真
+for (shape in listOf("map_jm5", "map_xwm", "map_xmm", "map_xmm_legacy", "map_ftb", "map_ftb_legacy")) {
+    sc.constants[shape] = project.hasProperty("${shape}_compile")
+}
+
 val minecraftVersion: String = sc.current.version
 
 // JourneyMap API 2.0 系（journeymap.api.v2）の配布が無い構成は jm_api_version を置かない。
@@ -45,6 +50,11 @@ repositories {
     mavenCentral()
     maven("https://maven.blamejared.com") { name = "BlameJared" }
     maven("https://api.modrinth.com/maven") { name = "Modrinth" }
+    // FTB Chunks・FTB Library（コンパイルだけに使う。地図 MOD の連携用）
+    maven("https://maven.ftb.dev/releases") {
+        name = "FTB"
+        content { includeGroup("dev.ftb.mods") }
+    }
 }
 
 legacyForge {
@@ -88,6 +98,30 @@ java {
         languageVersion.set(JavaLanguageVersion.of(17))
     }
 }
+
+// 地図 MOD の形ごとのソースセットと MapModRanges（gradle/map-shapes.gradle.kts）。
+// 旧 Forge の地図 MOD の jar は SRG 名なので、obfuscation の remapping configuration（開発名へ変換して compileOnly に載せる）に入れる
+val remappedCompileOnly = mutableMapOf<String, Configuration>()
+fun remapConfigFor(ss: SourceSet): Configuration = remappedCompileOnly.getOrPut(ss.name) {
+    // main の "modCompileOnly" は既に作られている。同じ名前（"mod" + 大文字始まりの compileOnly 構成名）があればそれを使う
+    configurations.findByName("mod" + ss.compileOnlyConfigurationName.replaceFirstChar { it.uppercase() })
+        ?: obfuscation.createRemappingConfiguration(configurations.getByName(ss.compileOnlyConfigurationName))
+}
+extra["mapShapeLoader"] = "forge"
+extra["mapShapeSetup"] = { ss: SourceSet ->
+    legacyForge.addModdingDependenciesTo(ss)
+    legacyForge.mods.getByName("mapscribble").sourceSet(ss)
+}
+extra["mapShapeAddMod"] = { ss: SourceSet, dep: Dependency ->
+    dependencies.add(remapConfigFor(ss).name, dep)
+    Unit
+}
+// 取り出した jar（ファイル依存）は remapping configuration へ入れられないので、変換せずそのまま compileOnly に載せる
+extra["mapShapeAddJar"] = { ss: SourceSet, dep: Dependency ->
+    dependencies.add(ss.compileOnlyConfigurationName, dep)
+    Unit
+}
+apply(from = rootProject.file("gradle/map-shapes.gradle.kts"))
 
 tasks.withType<JavaCompile>().configureEach {
     options.release.set(17)
