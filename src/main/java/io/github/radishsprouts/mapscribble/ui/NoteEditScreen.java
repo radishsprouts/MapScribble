@@ -1,5 +1,6 @@
 package io.github.radishsprouts.mapscribble.ui;
 
+import io.github.radishsprouts.mapscribble.compat.Texts;
 import io.github.radishsprouts.mapscribble.MapScribble;
 import io.github.radishsprouts.mapscribble.compat.Gfx;
 import io.github.radishsprouts.mapscribble.compat.GuiCompat;
@@ -71,7 +72,7 @@ public final class NoteEditScreen extends Screen {
     private boolean onMinimap;
 
     public NoteEditScreen(Screen parent, Spec spec, Callbacks callbacks) {
-        super(Component.translatable((spec.edit() ? "mapscribble.screen.title.edit." : "mapscribble.screen.title.")
+        super(Texts.tr((spec.edit() ? "mapscribble.screen.title.edit." : "mapscribble.screen.title.")
                 + (spec.kind() == MemoKind.TEXT ? "text" : (spec.kind() == MemoKind.REGION ? "enclose" : "line"))));
         this.parent = parent;
         this.spec = spec;
@@ -93,9 +94,9 @@ public final class NoteEditScreen extends Screen {
         box = MultiLineEditBox.builder()
                 .setX(px + EditLayout.MARGIN)
                 .setY(py + layout.boxY())
-                .build(font, EditLayout.BOX_WIDTH, layout.boxHeight(), Component.translatable("mapscribble.screen.label.text"));
+                .build(font, EditLayout.BOX_WIDTH, layout.boxHeight(), Texts.tr("mapscribble.screen.label.text"));
         //?} else {
-        /*box = new MultiLineEditBox(font, px + EditLayout.MARGIN, py + layout.boxY(), EditLayout.BOX_WIDTH, layout.boxHeight(), Component.empty(), Component.translatable("mapscribble.screen.label.text"));
+        /*box = new MultiLineEditBox(font, px + EditLayout.MARGIN, py + layout.boxY(), EditLayout.BOX_WIDTH, layout.boxHeight(), Texts.empty(), Texts.tr("mapscribble.screen.label.text"));
         *///?}
         box.setCharacterLimit(MAX_CHARS);
         box.setValueListener(value -> {
@@ -113,16 +114,16 @@ public final class NoteEditScreen extends Screen {
         int right = px + EditLayout.CYCLE_RIGHT_X;
         if (layout.hasFill()) {
             //? if >=1.21.11 {
-            addRenderableWidget(CycleButton.<FillLevel>builder(l -> Component.translatable(l.translationKey()), fill)
+            addRenderableWidget(CycleButton.<FillLevel>builder(l -> Texts.tr(l.translationKey()), fill)
                     .withValues(FillLevel.values())
                     .create(left, row1, EditLayout.CYCLE_WIDTH, EditLayout.BUTTON_HEIGHT,
-                            Component.translatable("mapscribble.screen.fill"), (b, v) -> fill = v));
+                            Texts.tr("mapscribble.screen.fill"), (b, v) -> fill = v));
             //?} else {
-            /*addRenderableWidget(CycleButton.<FillLevel>builder(l -> Component.translatable(l.translationKey()))
+            /*addRenderableWidget(CycleButton.<FillLevel>builder(l -> Texts.tr(l.translationKey()))
                     .withValues(FillLevel.values())
                     .withInitialValue(fill)
                     .create(left, row1, EditLayout.CYCLE_WIDTH, EditLayout.BUTTON_HEIGHT,
-                            Component.translatable("mapscribble.screen.fill"), (b, v) -> fill = v));
+                            Texts.tr("mapscribble.screen.fill"), (b, v) -> fill = v));
             *///?}
             addRenderableWidget(sizeButton(right, row1));
             addRenderableWidget(minimapButton(left, py + layout.cycleRow2Y()));
@@ -133,13 +134,13 @@ public final class NoteEditScreen extends Screen {
 
         int buttonsY = py + layout.buttonsY();
         if (spec.edit()) {
-            addRenderableWidget(Button.builder(GuiCompat.withColor(Component.translatable("mapscribble.screen.delete"), 0xFF5555),
+            addRenderableWidget(Button.builder(GuiCompat.withColor(Texts.tr("mapscribble.screen.delete"), 0xFF5555),
                             b -> delete())
                     .bounds(px + layout.deleteX(), buttonsY, layout.deleteWidth(), EditLayout.BUTTON_HEIGHT).build());
         }
-        saveButton = addRenderableWidget(Button.builder(Component.translatable("mapscribble.screen.save"), b -> confirm())
+        saveButton = addRenderableWidget(Button.builder(Texts.tr("mapscribble.screen.save"), b -> confirm())
                 .bounds(px + layout.saveX(), buttonsY, layout.footerButtonWidth(), EditLayout.BUTTON_HEIGHT).build());
-        addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> cancel())
+        addRenderableWidget(Button.builder(Texts.tr("gui.cancel"), b -> cancel())
                 .bounds(px + layout.cancelX(), buttonsY, layout.footerButtonWidth(), EditLayout.BUTTON_HEIGHT).build());
 
         updateSaveButton();
@@ -148,34 +149,34 @@ public final class NoteEditScreen extends Screen {
 
     private CycleButton<TextSize> sizeButton(int x, int y) {
         //? if >=1.21.11 {
-        return CycleButton.<TextSize>builder(s -> Component.translatable(s.translationKey()), size)
+        return CycleButton.<TextSize>builder(s -> Texts.tr(s.translationKey()), size)
                 .withValues(TextSize.values())
                 .create(x, y, EditLayout.CYCLE_WIDTH, EditLayout.BUTTON_HEIGHT,
-                        Component.translatable("mapscribble.screen.size"), (b, v) -> size = v);
+                        Texts.tr("mapscribble.screen.size"), (b, v) -> size = v);
         //?} else {
-        /*return CycleButton.<TextSize>builder(s -> Component.translatable(s.translationKey()))
+        /*return CycleButton.<TextSize>builder(s -> Texts.tr(s.translationKey()))
                 .withValues(TextSize.values())
                 .withInitialValue(size)
                 .create(x, y, EditLayout.CYCLE_WIDTH, EditLayout.BUTTON_HEIGHT,
-                        Component.translatable("mapscribble.screen.size"), (b, v) -> size = v);
+                        Texts.tr("mapscribble.screen.size"), (b, v) -> size = v);
         *///?}
     }
 
     private CycleButton<Boolean> minimapButton(int x, int y) {
         //? if >=1.21.11 {
         return CycleButton.<Boolean>builder(
-                        shown -> Component.translatable(shown ? "mapscribble.minimap.shown" : "mapscribble.minimap.hidden"),
+                        shown -> Texts.tr(shown ? "mapscribble.minimap.shown" : "mapscribble.minimap.hidden"),
                         onMinimap)
                 .withValues(Arrays.asList(Boolean.TRUE, Boolean.FALSE))
                 .create(x, y, EditLayout.CYCLE_WIDTH, EditLayout.BUTTON_HEIGHT,
-                        Component.translatable("mapscribble.screen.minimap"), (b, v) -> onMinimap = v);
+                        Texts.tr("mapscribble.screen.minimap"), (b, v) -> onMinimap = v);
         //?} else {
         /*return CycleButton.<Boolean>builder(
-                        shown -> Component.translatable(shown ? "mapscribble.minimap.shown" : "mapscribble.minimap.hidden"))
+                        shown -> Texts.tr(shown ? "mapscribble.minimap.shown" : "mapscribble.minimap.hidden"))
                 .withValues(Arrays.asList(Boolean.TRUE, Boolean.FALSE))
                 .withInitialValue(onMinimap)
                 .create(x, y, EditLayout.CYCLE_WIDTH, EditLayout.BUTTON_HEIGHT,
-                        Component.translatable("mapscribble.screen.minimap"), (b, v) -> onMinimap = v);
+                        Texts.tr("mapscribble.screen.minimap"), (b, v) -> onMinimap = v);
         *///?}
     }
 
@@ -331,25 +332,25 @@ public final class NoteEditScreen extends Screen {
         int left = px + EditLayout.MARGIN;
 
         GuiCompat.centeredText(g, font, title, px + EditLayout.PANEL_WIDTH / 2, py + layout.titleY(), TEXT_WHITE, false);
-        GuiCompat.text(g, font, Component.translatable("mapscribble.screen.label.text"), left, py + layout.labelY(), TEXT_LABEL, false);
+        GuiCompat.text(g, font, Texts.tr("mapscribble.screen.label.text"), left, py + layout.labelY(), TEXT_LABEL, false);
 
         int hintY = py + layout.counterY();
         if (spec.kind() == MemoKind.TEXT && text.isBlank()) {
-            GuiCompat.text(g, font, Component.translatable("mapscribble.screen.error.text_required"), left, hintY, TEXT_ERROR, false);
+            GuiCompat.text(g, font, Texts.tr("mapscribble.screen.error.text_required"), left, hintY, TEXT_ERROR, false);
         } else {
-            GuiCompat.text(g, font, Component.translatable("mapscribble.screen.hint.keys"), left, hintY, TEXT_GRAY, false);
+            GuiCompat.text(g, font, Texts.tr("mapscribble.screen.hint.keys"), left, hintY, TEXT_GRAY, false);
         }
 
-        GuiCompat.text(g, font, Component.translatable("mapscribble.screen.label.color", colorName()), left,
+        GuiCompat.text(g, font, Texts.tr("mapscribble.screen.label.color", colorName()), left,
                 py + layout.colorLabelY(), TEXT_LABEL, false);
     }
 
     private Component colorName() {
         NoteColor c = NoteColor.of(colorRgb);
         if (c != null) {
-            return Component.translatable(c.translationKey());
+            return Texts.tr(c.translationKey());
         }
-        return Component.literal(String.format(Locale.ROOT, "#%06X", colorRgb));
+        return Texts.lit(String.format(Locale.ROOT, "#%06X", colorRgb));
     }
 
     @Override

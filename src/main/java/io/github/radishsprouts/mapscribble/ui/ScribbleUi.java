@@ -1,5 +1,6 @@
 package io.github.radishsprouts.mapscribble.ui;
 
+import io.github.radishsprouts.mapscribble.compat.Texts;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.radishsprouts.mapscribble.compat.Gfx;
 import io.github.radishsprouts.mapscribble.compat.GuiCompat;
@@ -167,7 +168,7 @@ public final class ScribbleUi {
             if (hoverMemo != tooltipMemo || state.tool() != tooltipTool) {
                 tooltipMemo = hoverMemo;
                 tooltipTool = state.tool();
-                memoTooltip = List.of(Component.translatable(
+                memoTooltip = List.of(Texts.tr(
                         state.tool() == Tool.ERASER ? "mapscribble.hover.erase" : "mapscribble.hover.edit",
                         describe(hoverMemo)));
             }
@@ -195,9 +196,9 @@ public final class ScribbleUi {
         int newline = text.indexOf('\n');
         String first = newline < 0 ? text : text.substring(0, newline).strip();
         if (!first.isEmpty()) {
-            return Component.literal(first);
+            return Texts.lit(first);
         }
-        return Component.translatable(memo.kind() == MemoKind.REGION
+        return Texts.tr(memo.kind() == MemoKind.REGION
                 ? "mapscribble.note.untitled.enclose" : "mapscribble.note.untitled.line");
     }
 
@@ -232,7 +233,7 @@ public final class ScribbleUi {
         if (!available) {
             // シングルプレイ（と未接続）。項目は隠さず、押せない理由を文で示す
             note = I18n.get("mapscribble.menu.notebooks.single");
-            tooltip = Component.translatable("mapscribble.menu.notebooks.single.desc");
+            tooltip = Texts.tr("mapscribble.menu.notebooks.single.desc");
         } else {
             NotebookAccess.State st = access.state();
             int inUse = NotebookPanel.inUseIndex(st);
@@ -245,7 +246,7 @@ public final class ScribbleUi {
                 note = "";
             }
         }
-        return List.of(new BandMenu.Item(Component.translatable("mapscribble.menu.notebooks"), note, available, tooltip,
+        return List.of(new BandMenu.Item(Texts.tr("mapscribble.menu.notebooks"), note, available, tooltip,
                 () -> openNotebooks(access)));
     }
 

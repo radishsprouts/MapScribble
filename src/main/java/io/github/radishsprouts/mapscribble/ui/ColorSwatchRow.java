@@ -1,5 +1,6 @@
 package io.github.radishsprouts.mapscribble.ui;
 
+import io.github.radishsprouts.mapscribble.compat.Texts;
 import io.github.radishsprouts.mapscribble.compat.Gfx;
 import io.github.radishsprouts.mapscribble.compat.GuiCompat;
 import java.util.List;
@@ -33,7 +34,7 @@ public final class ColorSwatchRow extends AbstractWidget {
 
     public ColorSwatchRow(int x, int y, int initialRgb, Consumer<Integer> onChange) {
         super(x, y, EditLayout.SWATCH_STEP * NoteColor.values().length, EditLayout.SWATCH_SIZE,
-                Component.translatable("mapscribble.screen.swatch.narration"));
+                Texts.tr("mapscribble.screen.swatch.narration"));
         this.selectedRgb = initialRgb;
         this.onChange = onChange;
     }

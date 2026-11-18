@@ -1,5 +1,6 @@
 package io.github.radishsprouts.mapscribble.ui;
 
+import io.github.radishsprouts.mapscribble.compat.Texts;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.radishsprouts.mapscribble.MapScribble;
 import io.github.radishsprouts.mapscribble.compat.Gfx;
@@ -82,7 +83,7 @@ public final class NotebookScreen extends Screen {
     }
 
     public NotebookScreen(Screen parent, NotebookAccess access, NotebookExtras extras, Callbacks callbacks) {
-        super(Component.translatable("mapscribble.notebook.title"));
+        super(Texts.tr("mapscribble.notebook.title"));
         this.parent = parent;
         this.access = access;
         this.extras = extras == null ? NotebookExtras.NONE : extras;
@@ -130,27 +131,27 @@ public final class NotebookScreen extends Screen {
         addRenderableWidget(list);
 
         renameEdit = new EditBox(font, left, py + layout.listY(), RENAME_EDIT_WIDTH, NotebookLayout.ROW_HEIGHT,
-                Component.translatable("mapscribble.notebook.rename.label"));
+                Texts.tr("mapscribble.notebook.rename.label"));
         renameEdit.setMaxLength(NotebookPanel.NAME_MAX);
         renameEdit.visible = false;
         renameEdit.active = false;
         addRenderableWidget(renameEdit);
 
-        renameButton = addRenderableWidget(Button.builder(Component.translatable("mapscribble.notebook.rename"),
+        renameButton = addRenderableWidget(Button.builder(Texts.tr("mapscribble.notebook.rename"),
                         b -> onRenameButton())
                 .bounds(left - NotebookLayout.MARGIN + layout.renameX(), py + layout.renameY(), layout.renameWidth(),
                         NotebookLayout.BUTTON_HEIGHT).build());
-        newButton = addRenderableWidget(Button.builder(Component.translatable("mapscribble.notebook.new"),
+        newButton = addRenderableWidget(Button.builder(Texts.tr("mapscribble.notebook.new"),
                         b -> onNewButton())
                 .bounds(px + layout.newX(), py + layout.renameY(), layout.newWidth(), NotebookLayout.BUTTON_HEIGHT)
                 .build());
-        moveAllButton = addRenderableWidget(Button.builder(Component.empty(), b -> onMoveAllButton())
+        moveAllButton = addRenderableWidget(Button.builder(Texts.empty(), b -> onMoveAllButton())
                 .bounds(px + layout.moveAllX(), py + layout.moveY(), layout.moveWidth(), NotebookLayout.BUTTON_HEIGHT)
                 .build());
-        moveVisibleButton = addRenderableWidget(Button.builder(Component.empty(), b -> askMove(false))
+        moveVisibleButton = addRenderableWidget(Button.builder(Texts.empty(), b -> askMove(false))
                 .bounds(px + layout.moveVisibleX(), py + layout.moveY(), layout.moveWidth(),
                         NotebookLayout.BUTTON_HEIGHT).build());
-        doneButton = addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> close())
+        doneButton = addRenderableWidget(Button.builder(Texts.tr("gui.done"), b -> close())
                 .bounds(px + layout.doneX(), py + layout.doneY(), layout.doneWidth(), NotebookLayout.BUTTON_HEIGHT)
                 .build());
 
@@ -161,17 +162,17 @@ public final class NotebookScreen extends Screen {
         boolean on = NotebookPanel.switchOn(kind());
         //? if >=1.21.11 {
         return CycleButton.<Boolean>builder(
-                        v -> Component.translatable(v ? "options.on" : "options.off"), on)
+                        v -> Texts.tr(v ? "options.on" : "options.off"), on)
                 .withValues(Arrays.asList(Boolean.TRUE, Boolean.FALSE))
                 .create(x, y, NotebookLayout.CONTENT_WIDTH, NotebookLayout.BUTTON_HEIGHT,
-                        Component.translatable("mapscribble.notebook.split"), (b, v) -> onSplitChanged(v));
+                        Texts.tr("mapscribble.notebook.split"), (b, v) -> onSplitChanged(v));
         //?} else {
         /*return CycleButton.<Boolean>builder(
-                        v -> Component.translatable(v ? "options.on" : "options.off"))
+                        v -> Texts.tr(v ? "options.on" : "options.off"))
                 .withValues(Arrays.asList(Boolean.TRUE, Boolean.FALSE))
                 .withInitialValue(on)
                 .create(x, y, NotebookLayout.CONTENT_WIDTH, NotebookLayout.BUTTON_HEIGHT,
-                        Component.translatable("mapscribble.notebook.split"), (b, v) -> onSplitChanged(v));
+                        Texts.tr("mapscribble.notebook.split"), (b, v) -> onSplitChanged(v));
         *///?}
     }
 
@@ -193,32 +194,32 @@ public final class NotebookScreen extends Screen {
         list.setRows(listRows());
         list.setRenamingInUse(renaming);
         if (kind == NotebookPanel.Kind.LOADING) {
-            list.setEmptyLines(Component.translatable("mapscribble.notebook.loading"), null);
+            list.setEmptyLines(Texts.tr("mapscribble.notebook.loading"), null);
         } else if (kind == NotebookPanel.Kind.LOAD_FAILED) {
-            list.setEmptyLines(Component.translatable("mapscribble.notebook.load_failed.list"), null);
+            list.setEmptyLines(Texts.tr("mapscribble.notebook.load_failed.list"), null);
         } else if (kind == NotebookPanel.Kind.UNSPLIT && notebooks().isEmpty()) {
-            list.setEmptyLines(Component.translatable("mapscribble.notebook.empty"),
-                    Component.translatable("mapscribble.notebook.empty.hint"));
+            list.setEmptyLines(Texts.tr("mapscribble.notebook.empty"),
+                    Texts.tr("mapscribble.notebook.empty.hint"));
         } else {
             list.setEmptyLines(null, null);
         }
 
         if (renaming) {
-            renameButton.setMessage(Component.translatable("mapscribble.notebook.rename.confirm"));
-            newButton.setMessage(Component.translatable("gui.cancel"));
+            renameButton.setMessage(Texts.tr("mapscribble.notebook.rename.confirm"));
+            newButton.setMessage(Texts.tr("gui.cancel"));
             renameButton.active = true;
             newButton.active = true;
             renameButton.setTooltip(null);
             newButton.setTooltip(null);
         } else {
-            renameButton.setMessage(Component.translatable("mapscribble.notebook.rename"));
-            newButton.setMessage(Component.translatable("mapscribble.notebook.new"));
+            renameButton.setMessage(Texts.tr("mapscribble.notebook.rename"));
+            newButton.setMessage(Texts.tr("mapscribble.notebook.new"));
             renameButton.active = NotebookPanel.renameEnabled(kind) && idle && inUse() != null;
             newButton.active = NotebookPanel.newEnabled(kind) && idle;
             renameButton.setTooltip(renameButton.active
-                    ? Tooltip.create(Component.translatable("mapscribble.notebook.rename.desc")) : null);
+                    ? Tooltip.create(Texts.tr("mapscribble.notebook.rename.desc")) : null);
             newButton.setTooltip(newButton.active
-                    ? Tooltip.create(Component.translatable("mapscribble.notebook.new.desc")) : null);
+                    ? Tooltip.create(Texts.tr("mapscribble.notebook.new.desc")) : null);
         }
 
         refreshMoveButtons(kind, idle);
@@ -234,32 +235,32 @@ public final class NotebookScreen extends Screen {
 
         boolean undoShown = movedCount > 0 && !moveUndone && extras.canUndoMove();
         if (undoShown) {
-            moveAllButton.setMessage(Component.translatable("mapscribble.notebook.undo"));
+            moveAllButton.setMessage(Texts.tr("mapscribble.notebook.undo"));
             moveAllButton.active = !busy() && !renaming;
         } else if (kind == NotebookPanel.Kind.UNSPLIT) {
-            moveAllButton.setMessage(Component.translatable("mapscribble.notebook.move_all.plain"));
+            moveAllButton.setMessage(Texts.tr("mapscribble.notebook.move_all.plain"));
             moveAllButton.active = false;
         } else {
-            moveAllButton.setMessage(Component.translatable("mapscribble.notebook.move_all",
+            moveAllButton.setMessage(Texts.tr("mapscribble.notebook.move_all",
                     NotebookPanel.countLabel(total)));
             moveAllButton.active = available && idle && total > 0;
         }
         if (kind == NotebookPanel.Kind.UNSPLIT) {
-            moveVisibleButton.setMessage(Component.translatable("mapscribble.notebook.move_visible.plain"));
+            moveVisibleButton.setMessage(Texts.tr("mapscribble.notebook.move_visible.plain"));
             moveVisibleButton.active = false;
         } else {
-            moveVisibleButton.setMessage(Component.translatable("mapscribble.notebook.move_visible",
+            moveVisibleButton.setMessage(Texts.tr("mapscribble.notebook.move_visible",
                     NotebookPanel.countLabel(visible)));
             moveVisibleButton.active = available && idle && visible > 0;
         }
 
-        Tooltip disabledOff = Tooltip.create(Component.translatable("mapscribble.notebook.move.disabled_off"));
+        Tooltip disabledOff = Tooltip.create(Texts.tr("mapscribble.notebook.move.disabled_off"));
         NotebookAccess.Info current = inUse();
-        Tooltip movable = current == null ? null : Tooltip.create(Component.empty()
-                .append(Component.translatable("mapscribble.notebook.move.desc",
+        Tooltip movable = current == null ? null : Tooltip.create(Texts.empty()
+                .append(Texts.tr("mapscribble.notebook.move.desc",
                         NotebookNames.display(current.name())))
-                .append(Component.literal("\n"))
-                .append(Component.translatable("mapscribble.notebook.move.desc2")));
+                .append(Texts.lit("\n"))
+                .append(Texts.tr("mapscribble.notebook.move.desc2")));
         moveAllButton.setTooltip(undoShown ? null : (kind == NotebookPanel.Kind.UNSPLIT ? disabledOff
                 : (moveAllButton.active ? movable : null)));
         moveVisibleButton.setTooltip(kind == NotebookPanel.Kind.UNSPLIT ? disabledOff
@@ -283,8 +284,8 @@ public final class NotebookScreen extends Screen {
         for (int i = 0; i < s.notebooks().size(); i++) {
             NotebookAccess.Info info = s.notebooks().get(i);
             int n = extras.noteCount(info.id());
-            String count = n == 1 ? Component.translatable("mapscribble.notebook.count.one").getString()
-                    : Component.translatable("mapscribble.notebook.count", NotebookPanel.countLabel(n)).getString();
+            String count = n == 1 ? Texts.tr("mapscribble.notebook.count.one").getString()
+                    : Texts.tr("mapscribble.notebook.count", NotebookPanel.countLabel(n)).getString();
             rows.add(new NotebookList.Row(info.id(), NotebookNames.display(info.name()), count,
                     NotebookPanel.dateLabel(info.created(), zone), i == inUseIndex,
                     NotebookNames.isBlank(info.name())));
@@ -341,7 +342,7 @@ public final class NotebookScreen extends Screen {
             return;
         }
         String name = NotebookPanel.defaultName(notebooks(),
-                n -> Component.translatable("mapscribble.notebook.default_name", n).getString());
+                n -> Texts.tr("mapscribble.notebook.default_name", n).getString());
         access.create(name, created -> {
             if (!created.ok()) {
                 renameError = errorKey(created);
@@ -456,15 +457,15 @@ public final class NotebookScreen extends Screen {
             return;
         }
         String shownName = NotebookNames.display(current.name());
-        Component message = Component.translatable(
+        Component message = Texts.tr(
                 all ? "mapscribble.notebook.confirm.all" : "mapscribble.notebook.confirm.visible", n, shownName);
         ScreenCompat.setScreen(new ConfirmScreen(yes -> {
             ScreenCompat.setScreen(this);
             if (yes) {
                 doMove(all, n, shownName);
             }
-        }, Component.translatable("mapscribble.notebook.confirm.title"), message,
-                Component.translatable("mapscribble.notebook.confirm.yes"), Component.translatable("gui.cancel")));
+        }, Texts.tr("mapscribble.notebook.confirm.title"), message,
+                Texts.tr("mapscribble.notebook.confirm.yes"), Texts.tr("gui.cancel")));
     }
 
     private void doMove(boolean all, int n, String name) {
@@ -656,9 +657,9 @@ public final class NotebookScreen extends Screen {
 
         String address = extras.address();
         if (address != null && !address.isEmpty()) {
-            String full = Component.translatable("mapscribble.notebook.address", address).getString();
+            String full = Texts.tr("mapscribble.notebook.address", address).getString();
             String shown = NotebookPanel.ellipsizeMiddle(full, NotebookLayout.CONTENT_WIDTH, font::width);
-            GuiCompat.centeredText(g, font, Component.literal(shown), px + NotebookLayout.PANEL_WIDTH / 2,
+            GuiCompat.centeredText(g, font, Texts.lit(shown), px + NotebookLayout.PANEL_WIDTH / 2,
                     py + layout.addressY(), GRAY, false);
             if (!shown.equals(full)) {
                 int w = font.width(shown);
@@ -668,20 +669,20 @@ public final class NotebookScreen extends Screen {
 
         String descKey = NotebookPanel.descKey(kind);
         if (descKey != null) {
-            drawLine(g, Component.translatable(descKey).getString(), left, py + layout.descY(),
+            drawLine(g, Texts.tr(descKey).getString(), left, py + layout.descY(),
                     0xFF000000 | NotebookPanel.descColor(kind));
         }
 
-        GuiCompat.text(g, font, Component.translatable("mapscribble.notebook.list"), left, py + layout.labelY(), LABEL,
+        GuiCompat.text(g, font, Texts.tr("mapscribble.notebook.list"), left, py + layout.labelY(), LABEL,
                 false);
         if (!renaming && NotebookPanel.listEnabled(kind)) {
-            String hint = Component.translatable("mapscribble.notebook.list.hint").getString();
-            GuiCompat.text(g, font, Component.literal(hint), left + NotebookLayout.CONTENT_WIDTH - font.width(hint),
+            String hint = Texts.tr("mapscribble.notebook.list.hint").getString();
+            GuiCompat.text(g, font, Texts.lit(hint), left + NotebookLayout.CONTENT_WIDTH - font.width(hint),
                     py + layout.labelY(), GRAY, false);
         } else if (kind == NotebookPanel.Kind.UNSPLIT && !notebooks().isEmpty()) {
             // 分けていない接続先に記録のメモ帳がある時は、押せない理由を灰色で示す
-            String hint = Component.translatable("mapscribble.notebook.list.hint.off").getString();
-            GuiCompat.text(g, font, Component.literal(hint), left + NotebookLayout.CONTENT_WIDTH - font.width(hint),
+            String hint = Texts.tr("mapscribble.notebook.list.hint.off").getString();
+            GuiCompat.text(g, font, Texts.lit(hint), left + NotebookLayout.CONTENT_WIDTH - font.width(hint),
                     py + layout.labelY(), GRAY, false);
         }
 
@@ -694,28 +695,28 @@ public final class NotebookScreen extends Screen {
         // 「…」で切った行・長い名前のホバー（全文をバニラのツールチップで出す）
         for (Truncated t : truncated) {
             if (mouseX >= t.x() && mouseX < t.x() + t.w() && mouseY >= t.y() - 1 && mouseY < t.y() + 9) {
-                GuiCompat.drawTooltip(g, font, List.of(Component.literal(t.full())), mouseX, mouseY);
+                GuiCompat.drawTooltip(g, font, List.of(Texts.lit(t.full())), mouseX, mouseY);
                 return;
             }
         }
         String fullName = list.truncatedNameAt(mouseX, mouseY);
         if (fullName != null) {
-            GuiCompat.drawTooltip(g, font, List.of(Component.literal(fullName)), mouseX, mouseY);
+            GuiCompat.drawTooltip(g, font, List.of(Texts.lit(fullName)), mouseX, mouseY);
         }
     }
 
     private void drawLegacyLine(Gfx g, NotebookPanel.Kind kind, int x, int y) {
         if (moving || extras.isMoving()) {
-            drawLine(g, Component.translatable("mapscribble.notebook.moving").getString(), x, y, GRAY);
+            drawLine(g, Texts.tr("mapscribble.notebook.moving").getString(), x, y, GRAY);
             return;
         }
         if (moveFailed) {
-            drawLine(g, Component.translatable("mapscribble.notebook.move_failed").getString(), x, y,
+            drawLine(g, Texts.tr("mapscribble.notebook.move_failed").getString(), x, y,
                     0xFF000000 | HintResolver.COLOR_FAILURE);
             return;
         }
         if (movedCount > 0 && !moveUndone) {
-            drawLine(g, Component.translatable("mapscribble.notebook.moved", movedCount, movedName).getString(), x, y,
+            drawLine(g, Texts.tr("mapscribble.notebook.moved", movedCount, movedName).getString(), x, y,
                     WHITE);
             return;
         }
@@ -725,11 +726,11 @@ public final class NotebookScreen extends Screen {
         }
         String text;
         if ("mapscribble.notebook.presplit.dims".equals(key)) {
-            text = Component.translatable(key, NotebookPanel.countLabel(extras.legacyHere()),
+            text = Texts.tr(key, NotebookPanel.countLabel(extras.legacyHere()),
                     NotebookPanel.countLabel(extras.legacyOtherDimensions())).getString();
         } else {
             // ほかのディメンションに無い時は、合計 = 今のディメンションの件数
-            text = Component.translatable(key, NotebookPanel.countLabel(extras.legacyTotal())).getString();
+            text = Texts.tr(key, NotebookPanel.countLabel(extras.legacyTotal())).getString();
         }
         drawLine(g, text, x, y, NotebookPanel.legacyGray(kind) ? GRAY : LABEL);
     }
@@ -738,26 +739,26 @@ public final class NotebookScreen extends Screen {
     private String renameErrorText() {
         if ("mapscribble.notebook.error.duplicate".equals(renameError) && renameErrorName != null) {
             String key = "mapscribble.notebook.error.duplicate.named";
-            String full = Component.translatable(key, renameErrorName).getString();
+            String full = Texts.tr(key, renameErrorName).getString();
             if (font.width(full) <= NotebookLayout.CONTENT_WIDTH) {
                 return full;
             }
             String name = renameErrorName;
             while (!name.isEmpty()) {
                 name = name.substring(0, name.offsetByCodePoints(name.length(), -1));
-                String candidate = Component.translatable(key, name + "…").getString();
+                String candidate = Texts.tr(key, name + "…").getString();
                 if (font.width(candidate) <= NotebookLayout.CONTENT_WIDTH) {
                     return candidate;
                 }
             }
         }
-        return Component.translatable(renameError).getString();
+        return Texts.tr(renameError).getString();
     }
 
     /** 1 行を幅 286 に収めて描く。収まらない時は「…」で切り、ホバーで全文を出す。 */
     private void drawLine(Gfx g, String text, int x, int y, int color) {
         String shown = NotebookPanel.ellipsize(text, NotebookLayout.CONTENT_WIDTH, font::width);
-        GuiCompat.text(g, font, Component.literal(shown), x, y, color, false);
+        GuiCompat.text(g, font, Texts.lit(shown), x, y, color, false);
         if (!shown.equals(text)) {
             truncated.add(new Truncated(x, y, font.width(shown), text));
         }

@@ -1,5 +1,6 @@
 package io.github.radishsprouts.mapscribble.ui;
 
+import io.github.radishsprouts.mapscribble.compat.Texts;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.radishsprouts.mapscribble.compat.Gfx;
 import io.github.radishsprouts.mapscribble.compat.GuiCompat;
@@ -77,10 +78,10 @@ public final class BandMenu {
                 int room = rect.w() - MenuLayout.TEXT_PAD * 2 - font.width(item.label()) - LABEL_NOTE_GAP;
                 String shown = NotebookPanel.ellipsize(note, Math.max(0, room), font::width);
                 int noteColor = !item.enabled() ? DISABLED : (hover || keyed ? NOTE_HOVER : NOTE);
-                GuiCompat.text(g, font, Component.literal(shown),
+                GuiCompat.text(g, font, Texts.lit(shown),
                         rect.x() + rect.w() - MenuLayout.TEXT_PAD - font.width(shown), textY, noteColor, false);
                 if (i == hovered && !shown.equals(note) && item.tooltip() == null) {
-                    tooltip = Component.literal(note);
+                    tooltip = Texts.lit(note);
                 }
             }
             if (i == hovered && item.tooltip() != null) {
