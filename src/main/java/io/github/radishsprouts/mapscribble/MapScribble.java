@@ -51,31 +51,45 @@ import net.neoforged.neoforge.event.GameShuttingDownEvent;
     //?}
 *///?} elif forge {
 /*import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.event.ScreenEvent;
-import net.minecraftforge.event.GameShuttingDownEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.fml.IExtensionPoint;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
     //? if >=1.21 {
     import net.minecraft.resources.Identifier;
+    import net.minecraftforge.event.GameShuttingDownEvent;
+    import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
     import net.minecraftforge.client.event.AddGuiOverlayLayersEvent;
     import net.minecraftforge.client.gui.overlay.ForgeLayeredDraw;
     //?} elif >=1.20.5 {
     import net.minecraft.resources.ResourceLocation;
+    import net.minecraftforge.event.GameShuttingDownEvent;
+    import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
     import net.minecraftforge.client.event.AddGuiOverlayLayersEvent;
     import net.minecraftforge.client.gui.overlay.ForgeLayeredDraw;
     import net.minecraftforge.common.MinecraftForge;
     import net.minecraftforge.eventbus.api.IEventBus;
     //?} else {
     import net.minecraft.resources.ResourceLocation;
-    import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
-    import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
     import net.minecraftforge.common.MinecraftForge;
     import net.minecraftforge.eventbus.api.IEventBus;
     import net.minecraftforge.fml.ModLoadingContext;
     import net.minecraftforge.network.NetworkConstants;
+        //? if >=1.19 {
+        import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
+        import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+        import net.minecraftforge.event.GameShuttingDownEvent;
+        import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
+        //?} else {
+        // 1.18.2 の Forge 40.3.0 には RegisterKeyMappingsEvent・RegisterGuiOverlaysEvent・ScreenEvent.Closing が無い（設計書 5.3）
+        import net.minecraftforge.client.ClientRegistry;
+        import net.minecraftforge.client.event.ScreenOpenEvent;
+        import net.minecraftforge.client.gui.ForgeIngameGui;
+        import net.minecraftforge.client.gui.OverlayRegistry;
+        import net.minecraftforge.eventbus.api.EventPriority;
+        import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+        //?}
     //?}
 *///?}
 
@@ -256,6 +270,19 @@ implements ClientModInitializer
     }
     *///?} elif forge {
     /*// Forge: コンストラクタの形とイベントの登録方法が系統ごとに違う（1.20.1 / 1.20.6 / 1.21 以降）
+    //? if <1.19 {
+    // 1.18.2 の Closing の代わり。閉じる・別の画面へ移る・ログアウトの 3 通りから呼ばれ、同じ画面には 1 回だけ後片付けを呼ぶ。
+    private static Screen legacyClosedScreen;
+
+    private static void notifyLegacyScreenClosed(Screen screen) {
+        if (screen == null || screen == legacyClosedScreen) {
+            return;
+        }
+        legacyClosedScreen = screen;
+        ScreenMapHost.onScreenClose(screen);
+    }
+    //?}
+
     //? if >=1.20.5 {
     public MapScribble(FMLJavaModLoadingContext context) {
     //?} else {
@@ -338,11 +365,20 @@ implements ClientModInitializer
         //?} else {
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
         //?}
+        //? if >=1.19 {
         modBus.addListener((RegisterKeyMappingsEvent event) -> {
             for (KeyMapping k : ScribbleKeys.allKeys()) {
                 event.register(k);
             }
         });
+        //?} else {
+        // 1.18.2: イベントが無いので、クライアントの準備の中で ClientRegistry へ登録する（設計書 1.2）
+        modBus.addListener((FMLClientSetupEvent event) -> {
+            for (KeyMapping k : ScribbleKeys.allKeys()) {
+                ClientRegistry.registerKeyBinding(k);
+            }
+        });
+        //?}
 
         //? if >=1.20.5 {
         // 1.20.6: AddGuiOverlayLayersEvent は mod バスのイベント。POST_SLEEP_STACK の中の字幕の上へ描く。
@@ -352,14 +388,21 @@ implements ClientModInitializer
                     ForgeLayeredDraw.SUBTITLE_OVERLAY,
                     (graphics, partialTick) -> MinimapHudRenderer.render(Gfx.of(graphics)));
         });
-        //?} else {
+        //?} elif >=1.19 {
+        // 1.19.2: IGuiOverlay の第 2 引数は PoseStack
         modBus.addListener((RegisterGuiOverlaysEvent event) -> {
             event.registerAbove(VanillaGuiOverlay.SLEEP_FADE.id(), "minimap_overlay",
                     (gui, graphics, partialTick, width, height) -> MinimapHudRenderer.render(Gfx.of(graphics)));
         });
+        //?} else {
+        // 1.18.2: OverlayRegistry へ、睡眠の暗転の要素の上に登録する（設計書 1.3）
+        modBus.addListener((FMLClientSetupEvent event) ->
+                OverlayRegistry.registerOverlayAbove(ForgeIngameGui.SLEEP_FADE_ELEMENT, "minimap_overlay",
+                        (gui, poseStack, partialTick, width, height) -> MinimapHudRenderer.render(Gfx.of(poseStack))));
         //?}
 
         IEventBus forgeBus = MinecraftForge.EVENT_BUS;
+        //? if >=1.19 {
         forgeBus.addListener((ClientPlayerNetworkEvent.LoggingIn event) -> {
             Minecraft mc = Minecraft.getInstance();
             if (mc.level != null) {
@@ -367,8 +410,24 @@ implements ClientModInitializer
             }
         });
         forgeBus.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> StoreSession.updateDimension(null));
+        //?} else {
+        forgeBus.addListener((ClientPlayerNetworkEvent.LoggedInEvent event) -> {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.level != null) {
+                StoreSession.updateDimension(mc.level.dimension());
+            }
+        });
+        // ログアウトでは、開いたままの画面の後片付けも呼ぶ（Closing が無いので。設計書 5.3）
+        forgeBus.addListener((ClientPlayerNetworkEvent.LoggedOutEvent event) -> {
+            notifyLegacyScreenClosed(Minecraft.getInstance().screen);
+            StoreSession.updateDimension(null);
+        });
+        //?}
+        //? if >=1.19 {
         // 切断せずにゲームを閉じても、書き込みの待ち時間の間の変更を失わない（予備は StoreSession の JVM 終了フック）
         forgeBus.addListener((GameShuttingDownEvent event) -> StoreSession.shutdown());
+        //?}
+        // 1.18.2 の Forge 40.3.0 には GameShuttingDownEvent が無い。JVM 終了フックだけが頼り
 
         forgeBus.addListener((TickEvent.ClientTickEvent event) -> {
             if (event.phase == TickEvent.Phase.END) {
@@ -380,11 +439,37 @@ implements ClientModInitializer
             }
         });
 
+        //? if >=1.20 {
         forgeBus.addListener((ScreenEvent.Init.Post event) -> ScreenMapHost.onScreenInit(event.getScreen()));
         forgeBus.addListener((ScreenEvent.Closing event) -> ScreenMapHost.onScreenClose(event.getScreen()));
         forgeBus.addListener((ScreenEvent.Render.Post event) ->
                 ScreenMapHost.onScreenRender(Gfx.of(event.getGuiGraphics()), event.getScreen(), event.getMouseX(), event.getMouseY(), event.getPartialTick()));
+        //?} elif >=1.19 {
+        forgeBus.addListener((ScreenEvent.Init.Post event) -> ScreenMapHost.onScreenInit(event.getScreen()));
+        forgeBus.addListener((ScreenEvent.Closing event) -> ScreenMapHost.onScreenClose(event.getScreen()));
+        forgeBus.addListener((ScreenEvent.Render.Post event) ->
+                ScreenMapHost.onScreenRender(Gfx.of(event.getPoseStack()), event.getScreen(), event.getMouseX(), event.getMouseY(), event.getPartialTick()));
+        //?} else {
+        forgeBus.addListener((ScreenEvent.InitScreenEvent.Post event) -> {
+            // 同じ画面を開き直した時に、前の閉じた通知の記憶が残らないようにする
+            if (event.getScreen() == legacyClosedScreen) {
+                legacyClosedScreen = null;
+            }
+            ScreenMapHost.onScreenInit(event.getScreen());
+        });
+        // Closing の代わり: 今の画面から別の画面（または null）へ移る時に、今の画面が閉じたと扱う。
+        // 他の MOD が取り消したイベントは受けない（既定のまま）ように、最後の優先度で見る
+        forgeBus.addListener(EventPriority.LOWEST, (ScreenOpenEvent event) -> {
+            Screen leaving = Minecraft.getInstance().screen;
+            if (leaving != null && leaving != event.getScreen()) {
+                notifyLegacyScreenClosed(leaving);
+            }
+        });
+        forgeBus.addListener((ScreenEvent.DrawScreenEvent.Post event) ->
+                ScreenMapHost.onScreenRender(Gfx.of(event.getPoseStack()), event.getScreen(), event.getMouseX(), event.getMouseY(), event.getPartialTicks()));
+        //?}
 
+        //? if >=1.19 {
         forgeBus.addListener((ScreenEvent.MouseButtonPressed.Pre event) -> {
             if (ScreenMapHost.onMouseClicked(event.getScreen(), event.getMouseX(), event.getMouseY(), event.getButton())) {
                 event.setCanceled(true);
@@ -406,6 +491,29 @@ implements ClientModInitializer
                 event.setCanceled(true);
             }
         });
+        //?} else {
+        forgeBus.addListener((ScreenEvent.MouseClickedEvent.Pre event) -> {
+            if (ScreenMapHost.onMouseClicked(event.getScreen(), event.getMouseX(), event.getMouseY(), event.getButton())) {
+                event.setCanceled(true);
+            }
+        });
+
+        // 右クリックを切替ボタンの「戻す」で消費した時は、離した通知も地図へ渡さない
+        forgeBus.addListener((ScreenEvent.MouseReleasedEvent.Pre event) -> {
+            if (ScreenMapHost.shouldBlockRelease(event.getScreen(), event.getButton())) {
+                event.setCanceled(true);
+            }
+        });
+
+        forgeBus.addListener((ScreenEvent.MouseReleasedEvent.Post event) ->
+                ScreenMapHost.onMouseReleased(event.getScreen(), event.getMouseX(), event.getMouseY(), event.getButton()));
+
+        forgeBus.addListener((ScreenEvent.KeyboardKeyPressedEvent.Pre event) -> {
+            if (ScreenMapHost.onKeyPressed(event.getScreen(), event.getKeyCode(), event.getScanCode(), event.getModifiers())) {
+                event.setCanceled(true);
+            }
+        });
+        //?}
         //?}
 
         LOGGER.info("MapScribble initialized (Forge)");
