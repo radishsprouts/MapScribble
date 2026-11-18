@@ -25,7 +25,7 @@ jobs:
         run: ./gradlew buildAndCollect test --stacktrace
 
       # JourneyMap API はライセンス上 jar に同梱できない。クラスが混入していたら失敗させる
-      - name: JourneyMap API のクラスが jar に入っていないことを確かめる
+      - name: 地図 MOD（JourneyMap・Xaero・FTB Chunks）のクラスが jar に入っていないことを確かめる
         run: |
           shopt -s nullglob
           jars=(build/libs/*/*.jar)
@@ -35,11 +35,11 @@ jobs:
           fi
           status=0
           for jar in "${jars[@]}"; do
-            if unzip -Z1 "$jar" | grep -E '^(journeymap/api/|info/journeymap/)'; then
-              echo "::error::$jar に JourneyMap API のクラスが含まれています"
+            if unzip -Z1 "$jar" | grep -E '^(journeymap/|info/journeymap/|xaero/|dev/ftb/)'; then
+              echo "::error::$jar に地図 MOD（JourneyMap・Xaero・FTB Chunks）のクラスが含まれています"
               status=1
             else
-              echo "OK: $jar に JourneyMap API のクラスは含まれていません"
+              echo "OK: $jar に地図 MOD のクラスは含まれていません"
             fi
           done
           exit $status

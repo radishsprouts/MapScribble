@@ -24,6 +24,16 @@ subprojects {
             from(licenseFile) { rename { "$it$licenseSuffix" } }
         }
 
+        // `-Pmapscribble.maxerrs=<数>` が指定された時だけ、全構成の javac に `-Xmaxerrs <数>` を渡す。
+        // 古い 4 構成（1.18.2・1.19.2）は 0.5.0 の途中でコンパイルが通らない間、javac が 100 件で止まって
+        // 自分の持ち主のファイルのエラーまで届かないので、各担当が上限を上げて全件を読むために使う。指定が無ければ何も変えない
+        val maxErrs = providers.gradleProperty("mapscribble.maxerrs").orNull
+        if (maxErrs != null) {
+            tasks.withType<JavaCompile>().configureEach {
+                options.compilerArgs.addAll(listOf("-Xmaxerrs", maxErrs))
+            }
+        }
+
         // Forge 系の構成だけ、jar の直下に pack.mcmeta を生成する。
         // Forge は MOD の jar をそのままリソースパックとして読み、pack.mcmeta が無いと
         // 「Missing metadata in pack mod:mapscribble」の警告を出して、その MOD のリソース（画像・翻訳）を

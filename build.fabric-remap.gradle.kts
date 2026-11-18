@@ -22,6 +22,11 @@ sc.constants["fabric"] = true
 sc.constants["neoforge"] = false
 sc.constants["forge"] = false
 
+// 地図 MOD の形（13.5）ごとの Stonecutter の定数。versions/<構成>/gradle.properties に map_*_compile の行がある形だけ真
+for (shape in listOf("map_jm5", "map_xwm", "map_xmm", "map_xmm_legacy", "map_ftb", "map_ftb_legacy")) {
+    sc.constants[shape] = project.hasProperty("${shape}_compile")
+}
+
 val minecraftVersion: String = sc.current.version
 // Mojang は Minecraft 1.20.5 以降で Java 21 を配るので、それに合わせる（1.20.1 は 17）
 val javaVer = if (sc.eval(minecraftVersion, ">=1.20.5")) 21 else 17
@@ -48,6 +53,11 @@ repositories {
     mavenCentral()
     maven("https://maven.blamejared.com") { name = "BlameJared" }
     maven("https://api.modrinth.com/maven") { name = "Modrinth" }
+    // FTB Chunks・FTB Library（コンパイルだけに使う。地図 MOD の連携用）
+    maven("https://maven.ftb.dev/releases") {
+        name = "FTB"
+        content { includeGroup("dev.ftb.mods") }
+    }
 }
 
 // hashed seed（BiomeManager.biomeZoomSeed）を読むための Access Widener（compat/WorldIdentityCompat）。
@@ -83,6 +93,29 @@ java {
         languageVersion.set(JavaLanguageVersion.of(javaVer))
     }
 }
+
+// 地図 MOD の形ごとのソースセットと MapModRanges（gradle/map-shapes.gradle.kts）。
+// Fabric（難読化）の地図 MOD の jar は intermediary 名なので、mod 系の configuration（Loom が開発名へ変換する）に載せる
+loom {
+    mods {
+        register("mapscribble") { sourceSet(sourceSets.main.get()) }
+    }
+}
+fun remapCompileOnly(ss: SourceSet) = if (ss.name == "main") "modCompileOnly" else "mod" + ss.name.replaceFirstChar { it.uppercase() } + "CompileOnly"
+extra["mapShapeLoader"] = "fabric"
+extra["mapShapeSetup"] = { ss: SourceSet ->
+    loom.createRemapConfigurations(ss)
+    loom.mods.getByName("mapscribble").sourceSet(ss)
+}
+extra["mapShapeAddMod"] = { ss: SourceSet, dep: Dependency ->
+    dependencies.add(remapCompileOnly(ss), dep)
+    Unit
+}
+extra["mapShapeAddJar"] = { ss: SourceSet, dep: Dependency ->
+    dependencies.add(remapCompileOnly(ss), dep)
+    Unit
+}
+apply(from = rootProject.file("gradle/map-shapes.gradle.kts"))
 
 tasks.withType<JavaCompile>().configureEach {
     options.release.set(javaVer)
@@ -122,14 +155,21 @@ tasks.processResources {
     // journeymap エントリポイントのクラス（jm/MapScribblePlugin）がコンパイルされず、残すと JourneyMap 側から
     // 呼ばれて落ちる。そこで展開後の fabric.mod.json から journeymap エントリポイントを取り除く。
     // jm_api_version が有る構成では何もしない（出力は今までと一字も変わらない）
-    if (!hasJmApi) {
+    // 形ごとの Mixin 設定（gradle/map-shapes.gradle.kts が実在するものだけ集める）も同じ所で "mixins" に並べる。無ければ何もしない
+    @Suppress("UNCHECKED_CAST")
+    val mixinConfigs = project.extra["mapMixinConfigs"] as List<String>
+    inputs.property("map_mixin_configs", mixinConfigs)
+    // doLast の中でスクリプトの値を触ると configuration cache に載らないので、ローカルの値に取り出して使う
+    val dropJourneymap = !hasJmApi
+    if (dropJourneymap || mixinConfigs.isNotEmpty()) {
         doLast {
             val modJson = File(destinationDir, "fabric.mod.json")
             @Suppress("UNCHECKED_CAST")
             val root = JsonSlurper().parseText(modJson.readText(Charsets.UTF_8)) as MutableMap<String, Any?>
             @Suppress("UNCHECKED_CAST")
             val entrypoints = root["entrypoints"] as? MutableMap<String, Any?>
-            entrypoints?.remove("journeymap")
+            if (dropJourneymap) entrypoints?.remove("journeymap")
+            if (mixinConfigs.isNotEmpty()) root["mixins"] = mixinConfigs
             val generator = JsonGenerator.Options().disableUnicodeEscaping().build()
             modJson.writeText(JsonOutput.prettyPrint(generator.toJson(root)) + "\n", Charsets.UTF_8)
         }
