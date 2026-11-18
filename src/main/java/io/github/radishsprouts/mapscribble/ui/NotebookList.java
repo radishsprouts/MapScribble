@@ -4,18 +4,11 @@ import io.github.radishsprouts.mapscribble.compat.Texts;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.radishsprouts.mapscribble.compat.Gfx;
 import io.github.radishsprouts.mapscribble.compat.GuiCompat;
+import io.github.radishsprouts.mapscribble.compat.WidgetBase;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.Component;
-
-//? if >=26.1 {
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-//?} else {
-/*import net.minecraft.client.gui.GuiGraphics;
-*///?}
 
 //? if >=1.21.11 {
 import net.minecraft.client.input.KeyEvent;
@@ -26,7 +19,7 @@ import net.minecraft.client.input.MouseButtonEvent;
  * メモの保存先の画面の、メモ帳の一覧（設計書 3.7「一覧の行」）。行の高さ 14。クリックでその行に切り替える。
  * スクロールはホイールと ↑↓ で行う。行の見た目・位置は {@link NotebookLayout} の値に合わせる。
  */
-public final class NotebookList extends AbstractWidget {
+public final class NotebookList extends WidgetBase {
     /**
      * 一覧の 1 行。件数・日付は表示用の文字列で受け取る。name は表示名（名前が空なら「（名前なし）」）、
      * untitled はその名前が空だったことの印（灰色で描く。使用中の行は #E0E0E0）。
@@ -185,11 +178,10 @@ public final class NotebookList extends AbstractWidget {
         return pickable && !dimmed;
     }
 
+    /** フォーカスが入った時だけ、カーソルを置く（外れた時は何もしない）。 */
     @Override
-    public void setFocused(boolean focused) {
-        boolean gained = focused && !isFocused();
-        super.setFocused(focused);
-        if (gained) {
+    protected void focusChanged(boolean focused) {
+        if (focused) {
             if (keepCursorOnFocus) {
                 keepCursorOnFocus = false;
             } else if (clickedRow) {
@@ -259,8 +251,8 @@ public final class NotebookList extends AbstractWidget {
                 if (visible < 0 || visible >= visibleRows) {
                     return null;
                 }
-                return new int[] {getX() + NotebookLayout.ROW_INNER_PAD,
-                        getY() + NotebookLayout.LIST_PAD + visible * NotebookLayout.ROW_HEIGHT,
+                return new int[] {left() + NotebookLayout.ROW_INNER_PAD,
+                        top() + NotebookLayout.LIST_PAD + visible * NotebookLayout.ROW_HEIGHT,
                         getWidth() - NotebookLayout.ROW_INNER_PAD * 2, NotebookLayout.ROW_HEIGHT};
             }
         }
@@ -279,10 +271,10 @@ public final class NotebookList extends AbstractWidget {
     }
 
     private int rowIndexAt(double mouseX, double mouseY) {
-        if (mouseX < getX() || mouseX >= getX() + getWidth() || mouseY < getY() + NotebookLayout.LIST_PAD) {
+        if (mouseX < left() || mouseX >= left() + getWidth() || mouseY < top() + NotebookLayout.LIST_PAD) {
             return -1;
         }
-        int visible = (int) ((mouseY - getY() - NotebookLayout.LIST_PAD) / NotebookLayout.ROW_HEIGHT);
+        int visible = (int) ((mouseY - top() - NotebookLayout.LIST_PAD) / NotebookLayout.ROW_HEIGHT);
         if (visible < 0 || visible >= visibleRows) {
             return -1;
         }
@@ -321,31 +313,24 @@ public final class NotebookList extends AbstractWidget {
 
     // ---- 描画 ----
 
-    //? if >=26.1 {
     @Override
-    protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
-        renderList(Gfx.of(g), mouseX, mouseY);
+    protected void drawContents(Gfx g, int mouseX, int mouseY, float partialTick) {
+        renderList(g, mouseX, mouseY);
     }
-    //?} else {
-    /*@Override
-    protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderList(Gfx.of(g), mouseX, mouseY);
-    }
-    *///?}
 
     private void renderList(Gfx g, int mouseX, int mouseY) {
         // 行を押した処理とフォーカスの取得は同じイベントの中で済むので、描画の時点では目印を残さない
         clickedRow = false;
         keepCursorOnFocus = false;
         // 一覧の枠
-        GuiCompat.outline(g, getX(), getY(), getWidth(), getHeight(), isFocused() ? WHITE : EDGE);
+        GuiCompat.outline(g, left(), top(), getWidth(), getHeight(), isFocused() ? WHITE : EDGE);
         if (rows.isEmpty()) {
-            int y = getY() + 8;
+            int y = top() + 8;
             if (emptyLine1 != null) {
-                GuiCompat.centeredText(g, font, emptyLine1, getX() + getWidth() / 2, y, GRAY_EMPTY, false);
+                GuiCompat.centeredText(g, font, emptyLine1, left() + getWidth() / 2, y, GRAY_EMPTY, false);
             }
             if (emptyLine2 != null) {
-                GuiCompat.centeredText(g, font, emptyLine2, getX() + getWidth() / 2, y + 14, GRAY_EMPTY, false);
+                GuiCompat.centeredText(g, font, emptyLine2, left() + getWidth() / 2, y + 14, GRAY_EMPTY, false);
             }
             return;
         }
@@ -362,15 +347,15 @@ public final class NotebookList extends AbstractWidget {
             int trackH = visibleRows * NotebookLayout.ROW_HEIGHT;
             int barH = Math.max(6, trackH * visibleRows / rows.size());
             int maxScroll = rows.size() - visibleRows;
-            int barY = getY() + NotebookLayout.LIST_PAD + (trackH - barH) * scroll / Math.max(1, maxScroll);
-            int barX = getX() + NotebookLayout.ROW_INNER_PAD + NotebookLayout.SCROLLBAR_X;
+            int barY = top() + NotebookLayout.LIST_PAD + (trackH - barH) * scroll / Math.max(1, maxScroll);
+            int barX = left() + NotebookLayout.ROW_INNER_PAD + NotebookLayout.SCROLLBAR_X;
             GuiCompat.fill(g, barX, barY, barX + NotebookLayout.SCROLLBAR_WIDTH, barY + barH, SCROLLBAR);
         }
     }
 
     private void drawRow(Gfx g, Row row, int visibleIndex, boolean hovered, boolean keyed) {
-        int x = getX() + NotebookLayout.ROW_INNER_PAD;
-        int y = getY() + NotebookLayout.LIST_PAD + visibleIndex * NotebookLayout.ROW_HEIGHT;
+        int x = left() + NotebookLayout.ROW_INNER_PAD;
+        int y = top() + NotebookLayout.LIST_PAD + visibleIndex * NotebookLayout.ROW_HEIGHT;
         int w = getWidth() - NotebookLayout.ROW_INNER_PAD * 2;
         int h = NotebookLayout.ROW_HEIGHT;
         boolean inUseKeyed = row.inUse() && keyed;
@@ -407,11 +392,6 @@ public final class NotebookList extends AbstractWidget {
                 false);
         GuiCompat.text(g, font, Texts.lit(row.count()), x + NotebookLayout.countRightX(dateWidth) - countWidth,
                 textY, sub, false);
-    }
-
-    @Override
-    protected void updateWidgetNarration(NarrationElementOutput out) {
-        defaultButtonNarrationText(out);
     }
 
     // ---- 入力 ----

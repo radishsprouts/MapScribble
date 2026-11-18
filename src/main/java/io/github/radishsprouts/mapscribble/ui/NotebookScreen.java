@@ -6,6 +6,7 @@ import io.github.radishsprouts.mapscribble.MapScribble;
 import io.github.radishsprouts.mapscribble.compat.Gfx;
 import io.github.radishsprouts.mapscribble.compat.GuiCompat;
 import io.github.radishsprouts.mapscribble.compat.ScreenCompat;
+import io.github.radishsprouts.mapscribble.compat.WidgetCompat;
 import io.github.radishsprouts.mapscribble.store.NotebookAccess;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -14,14 +15,15 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 //? if >=26.1 {
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-//?} else {
+//?} elif >=1.20 {
 /*import net.minecraft.client.gui.GuiGraphics;
+*///?} else {
+/*import com.mojang.blaze3d.vertex.PoseStack;
 *///?}
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -156,29 +158,23 @@ public final class NotebookScreen extends Screen {
                     Texts.tr("mapscribble.notebook.rename.label"));
             renameEdit.setMaxLength(NotebookPanel.NAME_MAX);
         }
-        renameEdit.setX(left);
-        renameEdit.setY(py + layout.listY());
+        WidgetCompat.setPosition(renameEdit, left, py + layout.listY());
         renameEdit.visible = renaming;
         renameEdit.active = renaming;
         addRenderableWidget(renameEdit);
 
-        renameButton = addRenderableWidget(Button.builder(Texts.tr("mapscribble.notebook.rename"),
-                        b -> onRenameButton())
-                .bounds(left - NotebookLayout.MARGIN + layout.renameX(), py + layout.renameY(), layout.renameWidth(),
-                        NotebookLayout.BUTTON_HEIGHT).build());
-        newButton = addRenderableWidget(Button.builder(Texts.tr("mapscribble.notebook.new"),
-                        b -> onNewButton())
-                .bounds(px + layout.newX(), py + layout.renameY(), layout.newWidth(), NotebookLayout.BUTTON_HEIGHT)
-                .build());
-        moveAllButton = addRenderableWidget(Button.builder(Texts.empty(), b -> onMoveAllButton())
-                .bounds(px + layout.moveAllX(), py + layout.moveY(), layout.moveWidth(), NotebookLayout.BUTTON_HEIGHT)
-                .build());
-        moveVisibleButton = addRenderableWidget(Button.builder(Texts.empty(), b -> askMove(false))
-                .bounds(px + layout.moveVisibleX(), py + layout.moveY(), layout.moveWidth(),
-                        NotebookLayout.BUTTON_HEIGHT).build());
-        doneButton = addRenderableWidget(Button.builder(Texts.tr("gui.done"), b -> close())
-                .bounds(px + layout.doneX(), py + layout.doneY(), layout.doneWidth(), NotebookLayout.BUTTON_HEIGHT)
-                .build());
+        renameButton = addRenderableWidget(WidgetCompat.button(left - NotebookLayout.MARGIN + layout.renameX(),
+                py + layout.renameY(), layout.renameWidth(), NotebookLayout.BUTTON_HEIGHT,
+                Texts.tr("mapscribble.notebook.rename"), b -> onRenameButton()));
+        newButton = addRenderableWidget(WidgetCompat.button(px + layout.newX(), py + layout.renameY(),
+                layout.newWidth(), NotebookLayout.BUTTON_HEIGHT,
+                Texts.tr("mapscribble.notebook.new"), b -> onNewButton()));
+        moveAllButton = addRenderableWidget(WidgetCompat.button(px + layout.moveAllX(), py + layout.moveY(),
+                layout.moveWidth(), NotebookLayout.BUTTON_HEIGHT, Texts.empty(), b -> onMoveAllButton()));
+        moveVisibleButton = addRenderableWidget(WidgetCompat.button(px + layout.moveVisibleX(), py + layout.moveY(),
+                layout.moveWidth(), NotebookLayout.BUTTON_HEIGHT, Texts.empty(), b -> askMove(false)));
+        doneButton = addRenderableWidget(WidgetCompat.button(px + layout.doneX(), py + layout.doneY(),
+                layout.doneWidth(), NotebookLayout.BUTTON_HEIGHT, Texts.tr("gui.done"), b -> close()));
 
         if (renameStarter != null) {
             renameStarter = starterIsNew ? newButton : renameButton;
@@ -193,8 +189,7 @@ public final class NotebookScreen extends Screen {
     private void positionRenameEdit() {
         int[] bounds = list.inUseRowBounds();
         if (bounds != null) {
-            renameEdit.setX(bounds[0] + 2);
-            renameEdit.setY(bounds[1]);
+            WidgetCompat.setPosition(renameEdit, bounds[0] + 2, bounds[1]);
         }
     }
 
@@ -262,7 +257,7 @@ public final class NotebookScreen extends Screen {
             list.scrollToInUse();
             positionRenameEdit();
         }
-        setFocused(targetOf(k.focus()));
+        WidgetCompat.focus(this, targetOf(k.focus()));
     }
 
     /** 移し終えた時、フォーカスのある部品が押せなければ、Tab の順で次の押せる部品へ置く（最後は「完了」）。 */
@@ -274,7 +269,7 @@ public final class NotebookScreen extends Screen {
         List<AbstractWidget> order = List.of(moveAllButton, moveVisibleButton, doneButton);
         for (int i = order.indexOf(f) + 1; i > 0 && i < order.size(); i++) {
             if (order.get(i).active) {
-                setFocused(order.get(i));
+                WidgetCompat.focus(this, order.get(i));
                 return;
             }
         }
@@ -350,17 +345,17 @@ public final class NotebookScreen extends Screen {
             newButton.setMessage(Texts.tr("gui.cancel"));
             renameButton.active = true;
             newButton.active = true;
-            renameButton.setTooltip(null);
-            newButton.setTooltip(null);
+            WidgetCompat.setTooltip(renameButton, null);
+            WidgetCompat.setTooltip(newButton, null);
         } else {
             renameButton.setMessage(Texts.tr("mapscribble.notebook.rename"));
             newButton.setMessage(Texts.tr("mapscribble.notebook.new"));
             renameButton.active = NotebookPanel.renameEnabled(kind) && idle && inUse() != null;
             newButton.active = NotebookPanel.newEnabled(kind) && idle;
-            renameButton.setTooltip(renameButton.active
-                    ? Tooltip.create(Texts.tr("mapscribble.notebook.rename.desc")) : null);
-            newButton.setTooltip(newButton.active
-                    ? Tooltip.create(Texts.tr("mapscribble.notebook.new.desc")) : null);
+            WidgetCompat.setTooltip(renameButton, renameButton.active
+                    ? Texts.tr("mapscribble.notebook.rename.desc") : null);
+            WidgetCompat.setTooltip(newButton, newButton.active
+                    ? Texts.tr("mapscribble.notebook.new.desc") : null);
         }
 
         refreshMoveButtons(kind, idle);
@@ -395,16 +390,16 @@ public final class NotebookScreen extends Screen {
             moveVisibleButton.active = available && idle && visible > 0;
         }
 
-        Tooltip disabledOff = Tooltip.create(Texts.tr("mapscribble.notebook.move.disabled_off"));
+        Component disabledOff = Texts.tr("mapscribble.notebook.move.disabled_off");
         NotebookAccess.Info current = inUse();
-        Tooltip movable = current == null ? null : Tooltip.create(Texts.empty()
+        Component movable = current == null ? null : Texts.empty()
                 .append(Texts.tr("mapscribble.notebook.move.desc",
                         NotebookNames.display(current.name())))
                 .append(Texts.lit("\n"))
-                .append(Texts.tr("mapscribble.notebook.move.desc2")));
-        moveAllButton.setTooltip(undoShown ? null : (kind == NotebookPanel.Kind.UNSPLIT ? disabledOff
+                .append(Texts.tr("mapscribble.notebook.move.desc2"));
+        WidgetCompat.setTooltip(moveAllButton, undoShown ? null : (kind == NotebookPanel.Kind.UNSPLIT ? disabledOff
                 : (moveAllButton.active ? movable : null)));
-        moveVisibleButton.setTooltip(kind == NotebookPanel.Kind.UNSPLIT ? disabledOff
+        WidgetCompat.setTooltip(moveVisibleButton, kind == NotebookPanel.Kind.UNSPLIT ? disabledOff
                 : (moveVisibleButton.active ? movable : null));
         if (!split) {
             moveAllButton.active = false;
@@ -525,14 +520,13 @@ public final class NotebookScreen extends Screen {
         refresh();
         int[] bounds = list.inUseRowBounds();
         if (bounds != null) {
-            renameEdit.setX(bounds[0] + 2);
-            renameEdit.setY(bounds[1]);
+            WidgetCompat.setPosition(renameEdit, bounds[0] + 2, bounds[1]);
         }
         renameEdit.setValue(current.name());
         renameEdit.setHighlightPos(0);
         renameEdit.visible = true;
         renameEdit.active = true;
-        setFocused(renameEdit);
+        WidgetCompat.focus(this, renameEdit);
         // ボタンのクリックの最中なら、バニラが子の mouseClicked の後に押したボタンへフォーカスを移し直すので、
         // クリックの処理が終わった後にもう一度入力欄へ移す
         if (inMouseClick) {
@@ -546,7 +540,7 @@ public final class NotebookScreen extends Screen {
         if (focusRenameAfterClick) {
             focusRenameAfterClick = false;
             if (renaming) {
-                setFocused(renameEdit);
+                WidgetCompat.focus(this, renameEdit);
             }
         }
     }
@@ -622,9 +616,9 @@ public final class NotebookScreen extends Screen {
         renameEdit.active = false;
         refresh();
         if (byKey && renameStarter != null) {
-            setFocused(renameStarter);
+            WidgetCompat.focus(this, renameStarter);
         } else if (getFocused() == renameEdit) {
-            setFocused(null);
+            WidgetCompat.focus(this, null);
         }
     }
 
@@ -795,7 +789,7 @@ public final class NotebookScreen extends Screen {
         super.render(g, mouseX, mouseY, partialTick);
         renderPanelForeground(Gfx.of(g), mouseX, mouseY);
     }
-    *///?} else {
+    *///?} elif >=1.20 {
     /*@Override
     public void renderBackground(GuiGraphics g) {
         renderCurtainAndPanelBg(Gfx.of(g), 0f);
@@ -803,6 +797,17 @@ public final class NotebookScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.render(g, mouseX, mouseY, partialTick);
+        renderPanelForeground(Gfx.of(g), mouseX, mouseY);
+    }
+    *///?} else {
+    /*@Override
+    public void renderBackground(PoseStack g) {
+        renderCurtainAndPanelBg(Gfx.of(g), 0f);
+    }
+
+    @Override
+    public void render(PoseStack g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
         renderPanelForeground(Gfx.of(g), mouseX, mouseY);
     }
