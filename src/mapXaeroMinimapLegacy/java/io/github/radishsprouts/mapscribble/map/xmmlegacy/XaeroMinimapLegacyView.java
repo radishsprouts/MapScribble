@@ -54,6 +54,11 @@ final class XaeroMinimapLegacyView implements XaeroMinimapView {
             if (processor == null) {
                 return null;
             }
+            // サーバーがミニマップを禁止している間は Xaero も描かないので、メモも描かない
+            // （受信の印は MinimapProcessor が持つ。ModSettings#getMinimap() の禁止の判定と重なっても害は無い）
+            if (processor.getNoMinimapMessageReceived()) {
+                return null;
+            }
             MinimapSession moduleSession = BuiltInHudModules.MINIMAP.getCurrentSession();
             if (moduleSession == null) {
                 return null;

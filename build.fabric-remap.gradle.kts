@@ -112,9 +112,12 @@ extra["mapShapeAddMod"] = { ss: SourceSet, dep: Dependency ->
     Unit
 }
 extra["mapShapeAddJar"] = { ss: SourceSet, dep: Dependency ->
-    // 同梱の jar（Xaero Lib・JourneyMap の API）は、取り出したファイルの依存。Loom の remap の構成（mod*CompileOnly）は
-    // ファイルの依存を classpath へ渡さないので、remap しない compileOnly へ載せる（使う型は Minecraft のメンバー名を含まない）
-    dependencies.add(ss.compileOnlyConfigurationName, dep)
+    // 同梱の jar（Xaero Lib・JourneyMap の API）は Fabric 用の jar なので intermediary 名で、Screen（class_437）や
+    // ResourceKey（class_5321）を継承・引数にする。remap しない compileOnly へ載せると、Minecraft（Mojang 名）と型が合わず
+    // 「class_437にアクセスできません」で落ちる（2026-11-18 の clean ビルドで確認）。取り出したファイルの依存も、
+    // 地図 MOD の本体と同じく Loom の remap の構成（mod*CompileOnly）へ載せ、開発名へ変換させる。
+    // 取り出しが先に動くことは、gradle/map-shapes.gradle.kts が形の compile の dependsOn で結ぶ
+    dependencies.add(remapCompileOnly(ss), dep)
     Unit
 }
 apply(from = rootProject.file("gradle/map-shapes.gradle.kts"))
