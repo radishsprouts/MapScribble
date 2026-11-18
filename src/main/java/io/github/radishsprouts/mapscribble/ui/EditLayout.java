@@ -49,7 +49,8 @@ public record EditLayout(MemoKind kind, boolean edit, int guiHeight) {
 
     /**
      * 左のヒントを描く y。バニラの MultiLineEditBox が文字数カウンタを描く y（欄の下端 + 4。
-     * 26.1.2 / 26.2 / 26.3 の extractDecorations で同じ）に揃える。
+     * 26.1.2 / 26.2 / 26.3 の extractDecorations で同じ）と、1.18.2 の自作の部品（LegacyTextArea）が
+     * 文字数を描く y（13.8.1）に揃える。
      */
     public int counterY() {
         return boxY() + boxHeight() + 4;
