@@ -123,6 +123,18 @@ extra["mapShapeAddJar"] = { ss: SourceSet, dep: Dependency ->
 }
 apply(from = rootProject.file("gradle/map-shapes.gradle.kts"))
 
+// 形ごとの Mixin（src/<形>/resources/mapscribble.<形>.mixins.json が実在する形だけ。無ければ何もしない）。
+// 1.20.6 以降は公式名のまま動くので refmap は要らない（注釈処理器も不要）。Forge の fmlcore には mods.toml の [[mixins]] を扱う処理が無く、
+// Mixin 本体（org.spongepowered.asm.launch.platform.MixinPlatformAgentDefault#prepare）が jar の manifest の MixinConfigs を読むので、
+// jar の manifest に並べる。Mixin の注釈・IMixinConfigPlugin は Forge の依存からコンパイルのクラスパスに入る
+@Suppress("UNCHECKED_CAST")
+val mixinConfigs = project.extra["mapMixinConfigs"] as List<String>
+if (mixinConfigs.isNotEmpty()) {
+    tasks.jar {
+        manifest.attributes(mapOf("MixinConfigs" to mixinConfigs.joinToString(",")))
+    }
+}
+
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
     options.release.set(javaVer)

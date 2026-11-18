@@ -123,6 +123,36 @@ extra["mapShapeAddJar"] = { ss: SourceSet, dep: Dependency ->
 }
 apply(from = rootProject.file("gradle/map-shapes.gradle.kts"))
 
+// 形ごとの Mixin（src/<形>/resources/mapscribble.<形>.mixins.json が実在する形だけ。無ければ何もしない）。
+// 旧 Forge は、注釈処理器で refmap を作り、jar の manifest の MixinConfigs で設定を読ませ、開発の実行には mixin { config } で登録する
+// （ModDevGradle の LEGACY.md）。Mixin の注釈・IMixinConfigPlugin は Forge の依存からコンパイルのクラスパスに入る（追加の依存は要らない）
+@Suppress("UNCHECKED_CAST")
+val mixinConfigs = project.extra["mapMixinConfigs"] as List<String>
+if (mixinConfigs.isNotEmpty()) {
+    repositories {
+        maven("https://repo.spongepowered.org/repository/maven-public/") {
+            name = "Sponge"
+            content { includeGroup("org.spongepowered") }
+        }
+    }
+    val mixinSets = mixinConfigs.map { sourceSets.getByName(it.removePrefix("mapscribble.").removeSuffix(".mixins.json")) }
+    for (ss in mixinSets) {
+        dependencies.add(ss.annotationProcessorConfigurationName, "org.spongepowered:mixin:0.8.5:processor")
+    }
+    mixin {
+        for ((ss, config) in mixinSets.zip(mixinConfigs)) {
+            add(ss, "mapscribble.${ss.name}.refmap.json")
+            config(config)
+        }
+    }
+    tasks.jar {
+        manifest.attributes(mapOf("MixinConfigs" to mixinConfigs.joinToString(",")))
+        // refmap は注釈処理器が build/mixin に出す。形のソースセットには jar のタスクが無く自動では入らないので、main の jar へ足す
+        dependsOn(mixinSets.map { it.compileJavaTaskName })
+        from(layout.buildDirectory.dir("mixin")) { include("*.refmap.json") }
+    }
+}
+
 tasks.withType<JavaCompile>().configureEach {
     options.release.set(17)
 }

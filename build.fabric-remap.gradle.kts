@@ -159,14 +159,16 @@ tasks.processResources {
     @Suppress("UNCHECKED_CAST")
     val mixinConfigs = project.extra["mapMixinConfigs"] as List<String>
     inputs.property("map_mixin_configs", mixinConfigs)
-    if (!hasJmApi || mixinConfigs.isNotEmpty()) {
+    // doLast の中でスクリプトの値を触ると configuration cache に載らないので、ローカルの値に取り出して使う
+    val dropJourneymap = !hasJmApi
+    if (dropJourneymap || mixinConfigs.isNotEmpty()) {
         doLast {
             val modJson = File(destinationDir, "fabric.mod.json")
             @Suppress("UNCHECKED_CAST")
             val root = JsonSlurper().parseText(modJson.readText(Charsets.UTF_8)) as MutableMap<String, Any?>
             @Suppress("UNCHECKED_CAST")
             val entrypoints = root["entrypoints"] as? MutableMap<String, Any?>
-            if (!hasJmApi) entrypoints?.remove("journeymap")
+            if (dropJourneymap) entrypoints?.remove("journeymap")
             if (mixinConfigs.isNotEmpty()) root["mixins"] = mixinConfigs
             val generator = JsonGenerator.Options().disableUnicodeEscaping().build()
             modJson.writeText(JsonOutput.prettyPrint(generator.toJson(root)) + "\n", Charsets.UTF_8)
