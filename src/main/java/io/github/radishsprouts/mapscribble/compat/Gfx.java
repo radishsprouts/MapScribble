@@ -2,8 +2,10 @@ package io.github.radishsprouts.mapscribble.compat;
 
 //? if >=26.1 {
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-//?} else {
+//?} elif >=1.20 {
 /*import net.minecraft.client.gui.GuiGraphics;
+*///?} else {
+/*import com.mojang.blaze3d.vertex.PoseStack;
 *///?}
 
 /**
@@ -47,7 +49,7 @@ public final class Gfx {
     public GuiGraphicsExtractor raw() {
         return raw;
     }
-    //?} else {
+    //?} elif >=1.20 {
     /*private final GuiGraphics raw;
 
     private Gfx(GuiGraphics raw) {
@@ -65,6 +67,27 @@ public final class Gfx {
     }
 
     public GuiGraphics raw() {
+        return raw;
+    }
+    *///?} else {
+    /*// 1.19.2・1.18.2 には GuiGraphics が無く、描画の入れ物は PoseStack そのもの
+    private final PoseStack raw;
+
+    private Gfx(PoseStack raw) {
+        this.raw = raw;
+    }
+
+    public static Gfx of(PoseStack raw) {
+        Gfx cached = last;
+        if (cached != null && cached.raw == raw) {
+            return cached;
+        }
+        Gfx created = new Gfx(raw);
+        last = created;
+        return created;
+    }
+
+    public PoseStack raw() {
         return raw;
     }
     *///?}

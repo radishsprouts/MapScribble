@@ -71,7 +71,7 @@ public final class GuiCompat {
     public static void rotate2D(Gfx g, float degrees) {
         g.raw().pose().rotate((float) Math.toRadians(degrees));
     }
-    //?} else {
+    //?} elif >=1.20 {
     /*public static void pushPose(Gfx g) {
         g.raw().pose().pushPose();
     }
@@ -92,6 +92,28 @@ public final class GuiCompat {
         // 1.20.1〜1.21.4 の PoseStack.mulPose
         g.raw().pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(degrees));
     }
+    *///?} else {
+    /*// 1.19.2・1.18.2: 描画の入れ物が PoseStack そのもの（pose() が無い）
+    public static void pushPose(Gfx g) {
+        g.raw().pushPose();
+    }
+
+    public static void popPose(Gfx g) {
+        g.raw().popPose();
+    }
+
+    public static void translate2D(Gfx g, float x, float y) {
+        g.raw().translate(x, y, 0f);
+    }
+
+    public static void scale2D(Gfx g, float sx, float sy) {
+        g.raw().scale(sx, sy, 1f);
+    }
+
+    public static void rotate2D(Gfx g, float degrees) {
+        // 1.19.2・1.18.2 は Axis が無く Vector3f.ZP
+        g.raw().mulPose(com.mojang.math.Vector3f.ZP.rotationDegrees(degrees));
+    }
     *///?}
 
     public static void nextLayer(Gfx g) {
@@ -103,6 +125,7 @@ public final class GuiCompat {
      * 必ず {@code try}/{@code finally} で {@link #disableScissor} と対にする
      * （切り抜きが残ると HUD 全体が切り抜かれたままになる）。
      */
+    //? if >=1.20 {
     public static void enableScissor(Gfx g, int minX, int minY, int maxX, int maxY) {
         g.raw().enableScissor(minX, minY, maxX, maxY);
     }
@@ -110,6 +133,29 @@ public final class GuiCompat {
     public static void disableScissor(Gfx g) {
         g.raw().disableScissor();
     }
+    //?} elif >=1.19 {
+    /*public static void enableScissor(Gfx g, int minX, int minY, int maxX, int maxY) {
+        // 1.19.2 の GuiComponent は GUI 座標を受け取り、内部で GUI 倍率を掛ける
+        net.minecraft.client.gui.GuiComponent.enableScissor(minX, minY, maxX, maxY);
+    }
+
+    public static void disableScissor(Gfx g) {
+        net.minecraft.client.gui.GuiComponent.disableScissor();
+    }
+    *///?} else {
+    /*public static void enableScissor(Gfx g, int minX, int minY, int maxX, int maxY) {
+        // 1.18.2 の GuiComponent に scissor が無い。RenderSystem へは画素・左下原点で渡すので換算する。
+        // 入れ子にはできない（呼び出しは MinimapHudRenderer の 1 か所で、入れ子にしていない）
+        com.mojang.blaze3d.platform.Window window = Minecraft.getInstance().getWindow();
+        int[] r = io.github.radishsprouts.mapscribble.geom.WindowScissor.toWindowPixels(
+                minX, minY, maxX, maxY, window.getGuiScale(), window.getHeight());
+        com.mojang.blaze3d.systems.RenderSystem.enableScissor(r[0], r[1], r[2], r[3]);
+    }
+
+    public static void disableScissor(Gfx g) {
+        com.mojang.blaze3d.systems.RenderSystem.disableScissor();
+    }
+    *///?}
 
     /** 描画中のカメラの yaw（度）。ミニマップの回転角の計算に使う。 */
     public static float cameraYaw() {
@@ -154,7 +200,7 @@ public final class GuiCompat {
     public static void fill(Gfx g, int minX, int minY, int maxX, int maxY, int z, int color) {
         g.raw().fill(minX, minY, maxX, maxY, color);
     }
-    //?} else {
+    //?} elif >=1.20 {
     /*public static void fill(Gfx g, int minX, int minY, int maxX, int maxY, int color) {
         g.raw().fill(minX, minY, maxX, maxY, color);
     }
@@ -162,16 +208,36 @@ public final class GuiCompat {
     public static void fill(Gfx g, int minX, int minY, int maxX, int maxY, int z, int color) {
         g.raw().fill(minX, minY, maxX, maxY, z, color);
     }
+    *///?} else {
+    /*public static void fill(Gfx g, int minX, int minY, int maxX, int maxY, int color) {
+        net.minecraft.client.gui.GuiComponent.fill(g.raw(), minX, minY, maxX, maxY, color);
+    }
+
+    public static void fill(Gfx g, int minX, int minY, int maxX, int maxY, int z, int color) {
+        // z が無いので、奥行きを平行移動で与える
+        g.raw().pushPose();
+        g.raw().translate(0f, 0f, z);
+        net.minecraft.client.gui.GuiComponent.fill(g.raw(), minX, minY, maxX, maxY, color);
+        g.raw().popPose();
+    }
     *///?}
 
     //? if >=26.1 {
     public static void outline(Gfx g, int x, int y, int width, int height, int color) {
         g.raw().outline(x, y, width, height, color);
     }
-    //?} else {
+    //?} elif >=1.20 {
     /*public static void outline(Gfx g, int x, int y, int width, int height, int color) {
         // 1.20.1〜1.21.4 の renderOutline
         g.raw().renderOutline(x, y, width, height, color);
+    }
+    *///?} else {
+    /*public static void outline(Gfx g, int x, int y, int width, int height, int color) {
+        // 1.19.2・1.18.2 には枠線の描画が無い。renderOutline と同じ 4 辺を fill で描く
+        net.minecraft.client.gui.GuiComponent.fill(g.raw(), x, y, x + width, y + 1, color);
+        net.minecraft.client.gui.GuiComponent.fill(g.raw(), x, y + height - 1, x + width, y + height, color);
+        net.minecraft.client.gui.GuiComponent.fill(g.raw(), x, y + 1, x + 1, y + height - 1, color);
+        net.minecraft.client.gui.GuiComponent.fill(g.raw(), x + width - 1, y + 1, x + width, y + height - 1, color);
     }
     *///?}
 
@@ -179,9 +245,17 @@ public final class GuiCompat {
     public static void text(Gfx g, Font font, Component text, int x, int y, int color, boolean shadow) {
         g.raw().text(font, text, x, y, color, shadow);
     }
-    //?} else {
+    //?} elif >=1.20 {
     /*public static void text(Gfx g, Font font, Component text, int x, int y, int color, boolean shadow) {
         g.raw().drawString(font, text, x, y, color, shadow);
+    }
+    *///?} else {
+    /*public static void text(Gfx g, Font font, Component text, int x, int y, int color, boolean shadow) {
+        if (shadow) {
+            net.minecraft.client.gui.GuiComponent.drawString(g.raw(), font, text, x, y, color);
+        } else {
+            font.draw(g.raw(), text, (float) x, (float) y, color);
+        }
     }
     *///?}
 
@@ -189,9 +263,18 @@ public final class GuiCompat {
     public static void centeredText(Gfx g, Font font, Component text, int x, int y, int color, boolean shadow) {
         g.raw().centeredText(font, text, x, y, color);
     }
-    //?} else {
+    //?} elif >=1.20 {
     /*public static void centeredText(Gfx g, Font font, Component text, int x, int y, int color, boolean shadow) {
         g.raw().drawCenteredString(font, text, x, y, color);
+    }
+    *///?} else {
+    /*public static void centeredText(Gfx g, Font font, Component text, int x, int y, int color, boolean shadow) {
+        if (shadow) {
+            net.minecraft.client.gui.GuiComponent.drawCenteredString(g.raw(), font, text, x, y, color);
+        } else {
+            // 影なしの中央寄せは無いので、幅から左端を自分で求める
+            font.draw(g.raw(), text, x - font.width(text) / 2f, (float) y, color);
+        }
     }
     *///?}
 
@@ -211,7 +294,7 @@ public final class GuiCompat {
     public static void blitIcon(Gfx g, ResourceLocation texture, int x, int y, int size) {
         blitIcon(g, texture, x, y, size, 0xFFFFFFFF);
     }
-    *///?} else {
+    *///?} elif >=1.20 {
     /*public static void blitIcon(Gfx g, ResourceLocation texture, int x, int y, int size, int tint) {
         float a = ((tint >> 24) & 0xFF) / 255.0f;
         float r = ((tint >> 16) & 0xFF) / 255.0f;
@@ -226,6 +309,22 @@ public final class GuiCompat {
     public static void blitIcon(Gfx g, ResourceLocation texture, int x, int y, int size) {
         blitIcon(g, texture, x, y, size, 0xFFFFFFFF);
     }
+    *///?} else {
+    /*public static void blitIcon(Gfx g, ResourceLocation texture, int x, int y, int size, int tint) {
+        float a = ((tint >> 24) & 0xFF) / 255.0f;
+        float r = ((tint >> 16) & 0xFF) / 255.0f;
+        float gr = ((tint >> 8) & 0xFF) / 255.0f;
+        float b = (tint & 0xFF) / 255.0f;
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        com.mojang.blaze3d.systems.RenderSystem.setShaderTexture(0, texture);
+        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(r, gr, b, a);
+        net.minecraft.client.gui.GuiComponent.blit(g.raw(), x, y, 0f, 0f, size, size, size, size);
+        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+    }
+
+    public static void blitIcon(Gfx g, ResourceLocation texture, int x, int y, int size) {
+        blitIcon(g, texture, x, y, size, 0xFFFFFFFF);
+    }
     *///?}
 
     /** ツールチップ描画。 */
@@ -233,9 +332,17 @@ public final class GuiCompat {
     public static void drawTooltip(Gfx g, Font font, List<Component> lines, int mouseX, int mouseY) {
         g.raw().setComponentTooltipForNextFrame(font, lines, mouseX, mouseY);
     }
-    //?} else {
+    //?} elif >=1.20 {
     /*public static void drawTooltip(Gfx g, Font font, List<Component> lines, int mouseX, int mouseY) {
         g.raw().renderComponentTooltip(font, lines, mouseX, mouseY);
+    }
+    *///?} else {
+    /*public static void drawTooltip(Gfx g, Font font, List<Component> lines, int mouseX, int mouseY) {
+        // 1.19.2・1.18.2 のツールチップは Screen のメソッド。呼び出し元はどれも画面の上なので、表示中の画面から呼ぶ
+        net.minecraft.client.gui.screens.Screen screen = Minecraft.getInstance().screen;
+        if (screen != null) {
+            screen.renderComponentTooltip(g.raw(), lines, mouseX, mouseY);
+        }
     }
     *///?}
 
