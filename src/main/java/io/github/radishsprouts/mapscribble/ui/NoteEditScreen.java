@@ -5,18 +5,23 @@ import io.github.radishsprouts.mapscribble.MapScribble;
 import io.github.radishsprouts.mapscribble.compat.Gfx;
 import io.github.radishsprouts.mapscribble.compat.GuiCompat;
 import io.github.radishsprouts.mapscribble.compat.ScreenCompat;
+import io.github.radishsprouts.mapscribble.compat.WidgetCompat;
 import io.github.radishsprouts.mapscribble.model.MemoKind;
 import java.util.Arrays;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
 //? if >=26.1 {
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-//?} else {
+//?} elif >=1.20 {
 /*import net.minecraft.client.gui.GuiGraphics;
+*///?} else {
+/*import com.mojang.blaze3d.vertex.PoseStack;
 *///?}
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
+//? if >=1.19 {
 import net.minecraft.client.gui.components.MultiLineEditBox;
+//?}
 import net.minecraft.client.gui.screens.Screen;
 //? if >=1.21.11 {
 import net.minecraft.client.input.KeyEvent;
@@ -61,7 +66,11 @@ public final class NoteEditScreen extends Screen {
     private final Callbacks callbacks;
 
     private EditLayout layout;
+    //? if >=1.19 {
     private MultiLineEditBox box;
+    //?} else {
+    /*private LegacyTextArea box;
+    *///?}
     private Button saveButton;
     private boolean parentFailed;
 
@@ -95,8 +104,10 @@ public final class NoteEditScreen extends Screen {
                 .setX(px + EditLayout.MARGIN)
                 .setY(py + layout.boxY())
                 .build(font, EditLayout.BOX_WIDTH, layout.boxHeight(), Texts.tr("mapscribble.screen.label.text"));
-        //?} else {
+        //?} elif >=1.19 {
         /*box = new MultiLineEditBox(font, px + EditLayout.MARGIN, py + layout.boxY(), EditLayout.BOX_WIDTH, layout.boxHeight(), Texts.empty(), Texts.tr("mapscribble.screen.label.text"));
+        *///?} else {
+        /*box = new LegacyTextArea(font, px + EditLayout.MARGIN, py + layout.boxY(), EditLayout.BOX_WIDTH, layout.boxHeight(), Texts.tr("mapscribble.screen.label.text"));
         *///?}
         box.setCharacterLimit(MAX_CHARS);
         box.setValueListener(value -> {
@@ -134,17 +145,22 @@ public final class NoteEditScreen extends Screen {
 
         int buttonsY = py + layout.buttonsY();
         if (spec.edit()) {
-            addRenderableWidget(Button.builder(GuiCompat.withColor(Texts.tr("mapscribble.screen.delete"), 0xFF5555),
-                            b -> delete())
-                    .bounds(px + layout.deleteX(), buttonsY, layout.deleteWidth(), EditLayout.BUTTON_HEIGHT).build());
+            addRenderableWidget(WidgetCompat.button(px + layout.deleteX(), buttonsY, layout.deleteWidth(),
+                    EditLayout.BUTTON_HEIGHT, GuiCompat.withColor(Texts.tr("mapscribble.screen.delete"), 0xFF5555),
+                    b -> delete()));
         }
-        saveButton = addRenderableWidget(Button.builder(Texts.tr("mapscribble.screen.save"), b -> confirm())
-                .bounds(px + layout.saveX(), buttonsY, layout.footerButtonWidth(), EditLayout.BUTTON_HEIGHT).build());
-        addRenderableWidget(Button.builder(Texts.tr("gui.cancel"), b -> cancel())
-                .bounds(px + layout.cancelX(), buttonsY, layout.footerButtonWidth(), EditLayout.BUTTON_HEIGHT).build());
+        saveButton = addRenderableWidget(WidgetCompat.button(px + layout.saveX(), buttonsY,
+                layout.footerButtonWidth(), EditLayout.BUTTON_HEIGHT, Texts.tr("mapscribble.screen.save"),
+                b -> confirm()));
+        addRenderableWidget(WidgetCompat.button(px + layout.cancelX(), buttonsY, layout.footerButtonWidth(),
+                EditLayout.BUTTON_HEIGHT, Texts.tr("gui.cancel"), b -> cancel()));
 
         updateSaveButton();
+        //? if >=1.20 {
         setInitialFocus(box);
+        //?} else {
+        /*WidgetCompat.focus(this, box);
+        *///?}
     }
 
     private CycleButton<TextSize> sizeButton(int x, int y) {
@@ -277,7 +293,7 @@ public final class NoteEditScreen extends Screen {
         super.render(g, mouseX, mouseY, partialTick);
         renderPanelForeground(Gfx.of(g));
     }
-    *///?} else {
+    *///?} elif >=1.20 {
     /*@Override
     public void renderBackground(GuiGraphics g) {
         renderCurtainAndPanelBg(Gfx.of(g), 0f);
@@ -285,6 +301,19 @@ public final class NoteEditScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.render(g, mouseX, mouseY, partialTick);
+        renderPanelForeground(Gfx.of(g));
+    }
+    *///?} else {
+    /*// 1.19.2・1.18.2 の Screen#render は背景を描かないので、ここで先に呼ぶ
+    @Override
+    public void renderBackground(PoseStack g) {
+        renderCurtainAndPanelBg(Gfx.of(g), 0f);
+    }
+
+    @Override
+    public void render(PoseStack g, int mouseX, int mouseY, float partialTick) {
+        renderBackground(g);
         super.render(g, mouseX, mouseY, partialTick);
         renderPanelForeground(Gfx.of(g));
     }
