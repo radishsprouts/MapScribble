@@ -3,76 +3,36 @@ package io.github.radishsprouts.mapscribble.map.xaero;
 import io.github.radishsprouts.mapscribble.MapScribble;
 import io.github.radishsprouts.mapscribble.geom.Projection;
 import io.github.radishsprouts.mapscribble.map.MapAdapter;
-import java.lang.reflect.Field;
+import io.github.radishsprouts.mapscribble.map.MapIntegrations;
+import io.github.radishsprouts.mapscribble.map.api.XaeroWorldMapView;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 
 /**
  * Xaero's World Map (GuiMap) との連携アダプター。
- * GuiMap の cameraX, cameraZ, scale から物理ピクセル基準の Projection を構築し、
+ * View（{@link XaeroWorldMapView}）から cameraX, cameraZ, scale を受け取って物理ピクセル基準の Projection を構築し、
  * 中ドラッグスクロールおよび手書き中のパンニング抑止を行う。
+ *
+ * <p>地図 MOD の型には触れない（設計書 13.5）。View は {@link MapIntegrations} が形の Entry から受け取るもので、
+ * 形が無い構成・版が範囲の外・Xaero's World Map が入っていない時は null になり、この adapter は何も処理しない。
  */
 public final class XaeroMapAdapter implements MapAdapter {
-    private static final String GUI_MAP_CLASS = "xaero.map.gui.GuiMap";
-
-    private Field cameraXField;
-    private Field cameraZField;
-    private Field scaleField;
-    private Field dimensionField;
-    private Field mouseDownPosXField;
-    private Field mouseDownPosYField;
-    private boolean reflectionInitialized;
-    private boolean available;
     /** 取得の失敗を記録したか。currentProjection は 1 フレームに複数回呼ばれるので、毎回出さない。 */
     private boolean projectionWarned;
     private boolean scrollWarned;
 
     public XaeroMapAdapter() {
-        // 遅延初期化のため、コンストラクタではクラスロードを行わない
     }
 
-    private synchronized void initReflection(Class<?> clazz) {
-        if (reflectionInitialized) {
-            return;
-        }
-        reflectionInitialized = true;
-        try {
-            cameraXField = findField(clazz, "cameraX");
-            cameraZField = findField(clazz, "cameraZ");
-            scaleField = findField(clazz, "scale");
-            dimensionField = findField(clazz, "lastNonNullViewedDimensionId");
-            mouseDownPosXField = findField(clazz, "mouseDownPosX");
-            mouseDownPosYField = findField(clazz, "mouseDownPosY");
-            available = (cameraXField != null && cameraZField != null && scaleField != null);
-        } catch (Throwable ignored) {
-            available = false;
-        }
-    }
-
-    private static Field findField(Class<?> clazz, String name) {
-        Class<?> c = clazz;
-        while (c != null && c != Object.class) {
-            try {
-                Field f = c.getDeclaredField(name);
-                f.setAccessible(true);
-                return f;
-            } catch (NoSuchFieldException e) {
-                c = c.getSuperclass();
-            }
-        }
-        return null;
+    /** 有効な連携の View。無ければ null（連携しない）。 */
+    private static XaeroWorldMapView view() {
+        return MapIntegrations.xaeroWorldMapView();
     }
 
     @Override
     public boolean handles(Screen screen) {
-        if (screen == null) {
-            return false;
-        }
-        if (!screen.getClass().getName().equals(GUI_MAP_CLASS)) {
-            return false;
-        }
-        initReflection(screen.getClass());
-        return available;
+        XaeroWorldMapView view = view();
+        return view != null && screen != null && view.handles(screen);
     }
 
     @Override
@@ -80,17 +40,15 @@ public final class XaeroMapAdapter implements MapAdapter {
         if (!handles(screen)) {
             return null;
         }
+        XaeroWorldMapView view = view();
         try {
             Minecraft mc = Minecraft.getInstance();
             // Projection は物理ピクセル前提なので、フレームバッファの大きさを使う
             // （getScreenWidth / getScreenHeight は GUI 座標で、単位が合わない）
             int winW = mc.getWindow().getWidth();
             int winH = mc.getWindow().getHeight();
-            double cx = cameraXField.getDouble(screen);
-            double cz = cameraZField.getDouble(screen);
-            double scale = scaleField.getDouble(screen);
-            return new Projection(cx, cz, scale, winW, winH);
-        } catch (Exception e) {
+            return new Projection(view.cameraX(screen), view.cameraZ(screen), view.scale(screen), winW, winH);
+        } catch (Exception | LinkageError e) {
             if (!projectionWarned) {
                 projectionWarned = true;
                 MapScribble.LOGGER.warn("[MapScribble] Xaero's World Map の表示範囲を取得できませんでした: {}",
@@ -100,16 +58,13 @@ public final class XaeroMapAdapter implements MapAdapter {
         }
     }
 
+    /** 次元の Accessor を当てていない版（1.37.0 未満）では View が null を返し、連携は続く。 */
     @Override
     public Object currentDimension(Screen screen) {
-        if (!handles(screen) || dimensionField == null) {
+        if (!handles(screen)) {
             return null;
         }
-        try {
-            return dimensionField.get(screen);
-        } catch (Exception e) {
-            return null;
-        }
+        return view().dimension(screen);
     }
 
     @Override
@@ -117,18 +72,16 @@ public final class XaeroMapAdapter implements MapAdapter {
         if (!handles(screen)) {
             return;
         }
+        XaeroWorldMapView view = view();
         try {
-            double scale = scaleField.getDouble(screen);
+            double scale = view.scale(screen);
             if (scale <= 0.0) {
                 return;
             }
             double deltaWorldX = -deltaPx / scale;
             double deltaWorldZ = -deltaPy / scale;
-            double cx = cameraXField.getDouble(screen);
-            double cz = cameraZField.getDouble(screen);
-            cameraXField.setDouble(screen, cx + deltaWorldX);
-            cameraZField.setDouble(screen, cz + deltaWorldZ);
-        } catch (Exception e) {
+            view.setCamera(screen, view.cameraX(screen) + deltaWorldX, view.cameraZ(screen) + deltaWorldZ);
+        } catch (Exception | LinkageError e) {
             if (!scrollWarned) {
                 scrollWarned = true;
                 MapScribble.LOGGER.warn("[MapScribble] Xaero's World Map のスクロールに失敗しました: {}",
@@ -137,16 +90,15 @@ public final class XaeroMapAdapter implements MapAdapter {
         }
     }
 
-    /** 手書き描画中に GuiMap 自体のドラッグ処理と慣性スクロールが動かないよう mouseDownPosX/Y をリセットする。 */
+    /** 手書き描画中に GuiMap 自体のドラッグ処理と慣性スクロールが動かないよう、マウスを押した位置をリセットする。 */
     @Override
     public void suppressMapDrag(Screen screen) {
-        if (!handles(screen) || mouseDownPosXField == null || mouseDownPosYField == null) {
+        if (!handles(screen)) {
             return;
         }
         try {
-            mouseDownPosXField.setInt(screen, -1);
-            mouseDownPosYField.setInt(screen, -1);
-        } catch (Exception ignored) {
+            view().clearMouseDown(screen);
+        } catch (Exception | LinkageError ignored) {
         }
     }
 

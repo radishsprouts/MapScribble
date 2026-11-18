@@ -7,14 +7,13 @@ import io.github.radishsprouts.mapscribble.map.api.XaeroWorldMapView;
  * {@link #create()} を呼ぶので、地図 MOD が入っていない時にこの形のクラスは読み込まれない。
  * 戻りの型は mapapi の View なので、main は地図 MOD の型に触れない。
  *
- * <p>雛形: View の実装（{@code GuiMapAccessor} を使う型付きの呼び出し）は U8b が書く。それまでは null を返し、
- * main は今の adapter のまま動く。
+ * <p>View の実装は {@link XaeroWorldMapViewImpl}（{@code GuiMapAccessor} を型付きで呼ぶ）。
  */
 public final class XaeroWorldMapEntry {
     private XaeroWorldMapEntry() {
     }
 
     public static XaeroWorldMapView create() {
-        return null;
+        return new XaeroWorldMapViewImpl();
     }
 }
