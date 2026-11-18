@@ -139,7 +139,9 @@ val shapeSets = shapes.map { (name, prefix) ->
     }
     shapeSetup(ss)
     // 形のソースセットのコンパイルのクラスパス: mapapi の出力 + main と同じ Minecraft・ローダー + 形ごとの地図 MOD
-    ss.compileClasspath = mapapi.output + baseClasspath + configurations.getByName(ss.compileClasspathConfigurationName)
+    // 形の地図 MOD を先頭に置く。main の compileOnly には JourneyMap 6 本体などが載っていて、同じ名前のクラス
+    // （journeymap.client.render.map.GridRenderer 等）が baseClasspath にもあると、javac は先に見つけた方を使うため
+    ss.compileClasspath = configurations.getByName(ss.compileClasspathConfigurationName) + mapapi.output + baseClasspath
     ss.runtimeClasspath = ss.output + mapapi.output + baseClasspath
 
     // 地図 MOD の jar 本体

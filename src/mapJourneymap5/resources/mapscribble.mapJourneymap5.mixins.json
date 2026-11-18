@@ -1,0 +1,9 @@
+{
+  "required": false,
+  "package": "io.github.radishsprouts.mapscribble.map.jm5.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "plugin": "io.github.radishsprouts.mapscribble.map.api.MapMixinPlugin",
+  "client": [
+    "FullscreenAccessor"
+  ]
+}
