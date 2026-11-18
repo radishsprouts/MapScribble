@@ -9,8 +9,9 @@ import io.github.radishsprouts.mapscribble.model.MemoKind;
 import io.github.radishsprouts.mapscribble.store.StoreSession;
 import io.github.radishsprouts.mapscribble.ui.BandLayout;
 import io.github.radishsprouts.mapscribble.ui.EditLayout;
+import journeymap.client.ui.UIManager;
+import journeymap.client.ui.fullscreen.Fullscreen;
 import java.io.IOException;
-import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -43,15 +44,8 @@ public class FlowClientGameTest implements FabricClientGameTest {
         }
     }
 
-    private static Object openFullscreen() {
-        try {
-            Class<?> ui = Class.forName("journeymap.client.ui.UIManager");
-            Object instance = ui.getField("INSTANCE").get(null);
-            Method open = ui.getMethod("getOrOpenFullscreenMap");
-            return open.invoke(instance);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+    private static Fullscreen openFullscreen() {
+        return UIManager.INSTANCE.getOrOpenFullscreenMap();
     }
 
     private static String screenName(Minecraft client) {
@@ -63,12 +57,12 @@ public class FlowClientGameTest implements FabricClientGameTest {
         return screen == null ? "null" : screen.getClass().getName();
     }
 
-    private static double center(Object fullscreen, String method) {
-        try {
-            return (Double) fullscreen.getClass().getMethod(method, boolean.class).invoke(fullscreen, true);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+    private static double centerX(Object fullscreen) {
+        return ((Fullscreen) fullscreen).getCenterBlockX(true);
+    }
+
+    private static double centerZ(Object fullscreen) {
+        return ((Fullscreen) fullscreen).getCenterBlockZ(true);
     }
 
     private static void clickGui(ClientGameTestContext context, double guiX, double guiY, double scale) {
@@ -181,8 +175,8 @@ public class FlowClientGameTest implements FabricClientGameTest {
             state.setTool(Tool.ENCLOSE);
         });
         context.waitTicks(10);
-        double cx0 = context.computeOnClient(client -> center(holder[0], "getCenterBlockX"));
-        double cz0 = context.computeOnClient(client -> center(holder[0], "getCenterBlockZ"));
+        double cx0 = context.computeOnClient(client -> centerX(holder[0]));
+        double cz0 = context.computeOnClient(client -> centerZ(holder[0]));
 
         // 1. 手書きで囲む（一筆）
         double[][] path = {
@@ -212,8 +206,8 @@ public class FlowClientGameTest implements FabricClientGameTest {
         check(context.computeOnClient(FlowClientGameTest::screenName).endsWith(".NoteEditScreen"),
                 "囲んだ後に文字入力の画面が開く（今: " + context.computeOnClient(FlowClientGameTest::screenName) + "）");
         check(memoCount(context) == n0, "確定の前はメモが増えていない");
-        double cx1 = context.computeOnClient(client -> center(holder[0], "getCenterBlockX"));
-        double cz1 = context.computeOnClient(client -> center(holder[0], "getCenterBlockZ"));
+        double cx1 = context.computeOnClient(client -> centerX(holder[0]));
+        double cz1 = context.computeOnClient(client -> centerZ(holder[0]));
         check(cx1 == cx0 && cz1 == cz0, "ドラッグで地図が動いていない（dx=" + (cx1 - cx0) + " dz=" + (cz1 - cz0) + "）");
 
         // 3. 文字を入れて確定する

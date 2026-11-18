@@ -7,8 +7,9 @@ import io.github.radishsprouts.mapscribble.draw.Tool;
 import io.github.radishsprouts.mapscribble.model.MemoKind;
 import io.github.radishsprouts.mapscribble.store.StoreSession;
 import io.github.radishsprouts.mapscribble.ui.EditLayout;
+import journeymap.client.ui.UIManager;
+import journeymap.client.ui.fullscreen.Fullscreen;
 import java.io.IOException;
-import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -52,15 +53,8 @@ public class MultiplayerClientGameTest implements FabricClientGameTest {
         }
     }
 
-    private static Object openFullscreen() {
-        try {
-            Class<?> ui = Class.forName("journeymap.client.ui.UIManager");
-            Object instance = ui.getField("INSTANCE").get(null);
-            Method open = ui.getMethod("getOrOpenFullscreenMap");
-            return open.invoke(instance);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+    private static Fullscreen openFullscreen() {
+        return UIManager.INSTANCE.getOrOpenFullscreenMap();
     }
 
     private static String screenName(Minecraft client) {

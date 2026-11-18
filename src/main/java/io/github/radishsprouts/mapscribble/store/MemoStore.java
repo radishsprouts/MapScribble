@@ -39,7 +39,7 @@ public final class MemoStore implements MemoRepository {
     private static final class Slot {
         final Path file;
         /** MISSING か OK の時だけ true。読めなかったファイルは上書きしない。 */
-        final boolean writable;
+        boolean writable;
         List<Memo> memos;
 
         Slot(Path file, boolean writable, List<Memo> memos) {
@@ -131,6 +131,27 @@ public final class MemoStore implements MemoRepository {
             }
         }
         saveStateHandler.accept(notifyFailed);
+    }
+
+    /**
+     * 試験専用。書き込み先が書き込める状態かを差し替える（false で「使えない」状態になる）。
+     * gametest が帯の説明の行の「使えない」状態を出すために使い、終わったら true へ戻す。書き込み先が無ければ何もしない。
+     */
+    public void setWritableForTest(boolean writable) {
+        Slot slot = primary;
+        if (slot != null) {
+            slot.writable = writable;
+        }
+    }
+
+    /** 試験専用。今つながっている「読めなかった」通知先を返す（gametest が画面側の表示を動かすために呼ぶ）。 */
+    public Consumer<String> problemHandlerForTest() {
+        return problemHandler;
+    }
+
+    /** 試験専用。今つながっている保存の失敗・回復の通知先を返す（gametest が画面側の表示を動かすために呼ぶ）。 */
+    public Consumer<Boolean> saveStateHandlerForTest() {
+        return saveStateHandler;
     }
 
     /** 読めなかった時の通知先（画面の担当がつなぐ）。主スレッドから呼ばれる。 */

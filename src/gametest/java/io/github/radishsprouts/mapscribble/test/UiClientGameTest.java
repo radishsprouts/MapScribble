@@ -8,7 +8,8 @@ import io.github.radishsprouts.mapscribble.model.MemoKind;
 import io.github.radishsprouts.mapscribble.store.StoreSession;
 import io.github.radishsprouts.mapscribble.ui.BandLayout;
 import io.github.radishsprouts.mapscribble.ui.EditLayout;
-import java.lang.reflect.Method;
+import journeymap.client.ui.UIManager;
+import journeymap.client.ui.fullscreen.Fullscreen;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -34,15 +35,8 @@ public class UiClientGameTest implements FabricClientGameTest {
         }
     }
 
-    private static Object openFullscreen() {
-        try {
-            Class<?> ui = Class.forName("journeymap.client.ui.UIManager");
-            Object instance = ui.getField("INSTANCE").get(null);
-            Method open = ui.getMethod("getOrOpenFullscreenMap");
-            return open.invoke(instance);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+    private static Fullscreen openFullscreen() {
+        return UIManager.INSTANCE.getOrOpenFullscreenMap();
     }
 
     private static String screenName(Minecraft client) {
@@ -54,12 +48,12 @@ public class UiClientGameTest implements FabricClientGameTest {
         return screen == null ? "null" : screen.getClass().getName();
     }
 
-    private static double center(Object fullscreen, String method) {
-        try {
-            return (Double) fullscreen.getClass().getMethod(method, boolean.class).invoke(fullscreen, true);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+    private static double centerX(Object fullscreen) {
+        return ((Fullscreen) fullscreen).getCenterBlockX(true);
+    }
+
+    private static double centerZ(Object fullscreen) {
+        return ((Fullscreen) fullscreen).getCenterBlockZ(true);
     }
 
     private static void clickGui(ClientGameTestContext context, double guiX, double guiY, double scale) {
@@ -161,8 +155,8 @@ public class UiClientGameTest implements FabricClientGameTest {
             shot(context, holder, "mapscribble-ui-band");
 
             // 2. 帯のクリックは地図へ届かない（ツールが変わり、地図の中心は動かず、メモは増えない）
-            double cx0 = context.computeOnClient(client -> center(holder[0], "getCenterBlockX"));
-            double cz0 = context.computeOnClient(client -> center(holder[0], "getCenterBlockZ"));
+            double cx0 = context.computeOnClient(client -> centerX(holder[0]));
+            double cz0 = context.computeOnClient(client -> centerZ(holder[0]));
             int before = StoreSession.repository().memos().size();
             context.runOnClient(client -> state.setTool(Tool.ENCLOSE));
             var lineCell = BandLayout.cells().get(1);
@@ -179,8 +173,8 @@ public class UiClientGameTest implements FabricClientGameTest {
             context.waitTicks(5);
             log("color after band click (expect 32D2FF): " + Integer.toHexString(state.color()));
             check(state.color() == 0x32D2FF, "帯の色ボタンのクリックで色が変わる（今: " + Integer.toHexString(state.color()) + "）");
-            double cx1 = context.computeOnClient(client -> center(holder[0], "getCenterBlockX"));
-            double cz1 = context.computeOnClient(client -> center(holder[0], "getCenterBlockZ"));
+            double cx1 = context.computeOnClient(client -> centerX(holder[0]));
+            double cz1 = context.computeOnClient(client -> centerZ(holder[0]));
             log("map moved by band clicks (expect 0,0): dx=" + (cx1 - cx0) + " dz=" + (cz1 - cz0)
                     + " memos " + before + " -> " + StoreSession.repository().memos().size());
             check(cx1 == cx0 && cz1 == cz0, "帯のクリックで地図が動かない");
@@ -229,8 +223,8 @@ public class UiClientGameTest implements FabricClientGameTest {
                     + " screen=" + context.computeOnClient(UiClientGameTest::screenName));
             check(StoreSession.repository().memos().size() == memosBeforeSave + 1, "確定でメモが 1 件増える");
             check(context.computeOnClient(UiClientGameTest::screenName).endsWith(".Fullscreen"), "確定で全画面マップへ戻る");
-            double cx2 = context.computeOnClient(client -> center(holder[0], "getCenterBlockX"));
-            double cz2 = context.computeOnClient(client -> center(holder[0], "getCenterBlockZ"));
+            double cx2 = context.computeOnClient(client -> centerX(holder[0]));
+            double cz2 = context.computeOnClient(client -> centerZ(holder[0]));
             log("map center after edit screen closed (compare with before, 0 means kept): dx=" + (cx2 - cx0)
                     + " dz=" + (cz2 - cz0));
             shot(context, holder, "mapscribble-ui-after-save");
