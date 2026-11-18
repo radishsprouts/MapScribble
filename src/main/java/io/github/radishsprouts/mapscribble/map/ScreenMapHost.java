@@ -13,9 +13,6 @@ import io.github.radishsprouts.mapscribble.draw.ScribbleSession;
 import io.github.radishsprouts.mapscribble.draw.Tool;
 import io.github.radishsprouts.mapscribble.geom.Projection;
 import io.github.radishsprouts.mapscribble.geom.ToggleButtonPlacement;
-import io.github.radishsprouts.mapscribble.map.ftb.FtbChunksAdapter;
-import io.github.radishsprouts.mapscribble.map.jm.JourneyMapLegacyAdapter;
-import io.github.radishsprouts.mapscribble.map.xaero.XaeroMapAdapter;
 import io.github.radishsprouts.mapscribble.model.Memo;
 import io.github.radishsprouts.mapscribble.store.MemoRepository;
 import io.github.radishsprouts.mapscribble.store.StoreSession;
@@ -105,9 +102,7 @@ public final class ScreenMapHost {
     };
 
     static {
-        ADAPTERS.add(new XaeroMapAdapter());
-        ADAPTERS.add(new FtbChunksAdapter());
-        ADAPTERS.add(new JourneyMapLegacyAdapter());
+        ADAPTERS.addAll(MapIntegrations.adapters());
     }
 
     private ScreenMapHost() {
