@@ -39,12 +39,15 @@ abstract class ExtractNestedJars : DefaultTask() {
         out.mkdirs()
         val wanted = nameContains.get().map { it.lowercase() }
         var found = 0
+        // 同梱の jar（名前を問わず）の数。0 なら、その版の地図 MOD は何も同梱しない版である
+        var bundled = 0
         for (jar in source.files) {
             ZipFile(jar).use { zip ->
                 for (entry in zip.entries()) {
                     val name = entry.name
                     if (entry.isDirectory || !name.endsWith(".jar")) continue
                     if (!name.startsWith("META-INF/jars/") && !name.startsWith("META-INF/jarjar/")) continue
+                    bundled++
                     val base = name.substringAfterLast('/')
                     if (wanted.none { base.lowercase().contains(it) }) continue
                     zip.getInputStream(entry).use { input ->
@@ -54,7 +57,12 @@ abstract class ExtractNestedJars : DefaultTask() {
                 }
             }
         }
-        check(found > 0) { "${source.files.map { it.name }} の中に、${nameContains.get()} を名前に含む同梱の jar がありません" }
+        // 同梱の jar が一つも無い版（Xaero's World Map 1.39.x の 1.20.6 等。Xaero Lib がまだ別の jar に分かれておらず、
+        // ScreenBase などの型が地図 MOD の jar 自身に入っている）は、取り出すものが無いのが正しい。空のまま成功にする。
+        // 同梱の jar が有るのに目当ての名前が無い時（同梱の名前が変わった等）は、取り違えを見逃さないよう失敗にする
+        check(found > 0 || bundled == 0) {
+            "${source.files.map { it.name }} には同梱の jar が $bundled 個ありますが、${nameContains.get()} を名前に含むものがありません"
+        }
     }
 }
 
@@ -167,6 +175,9 @@ val shapeSets = shapes.map { (name, prefix) ->
             outputDir.set(layout.buildDirectory.dir("mapshapes/$name-nested"))
         }
         shapeAddJar(ss, single(files(extract.map { it.outputDir.asFileTree.matching { include("*.jar") } }).builtBy(extract)))
+        // 依存の builtBy はローダーごとの configuration（Loom の remap 等）を通ると伝わらないことがあるので、
+        // 形のコンパイルが取り出しの後に動くことを、タスクの依存として直接結ぶ（clean からでも先に取り出される）
+        tasks.named(ss.compileJavaTaskName) { dependsOn(extract) }
     }
     ss
 }

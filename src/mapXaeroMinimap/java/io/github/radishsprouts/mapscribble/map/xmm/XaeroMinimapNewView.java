@@ -62,6 +62,11 @@ final class XaeroMinimapNewView implements XaeroMinimapView {
             if (processor == null) {
                 return null;
             }
+            // サーバーがミニマップを禁止している間は Xaero も描かないので、メモも描かない
+            // （受信の印は MinimapSession ではなく MinimapProcessor が持つ。24.6.1〜26.6.x の jar で確認）
+            if (processor.getNoMinimapMessageReceived()) {
+                return null;
+            }
             MinimapSession moduleSession = BuiltInHudModules.MINIMAP.getCurrentSession();
             if (moduleSession == null) {
                 return null;
