@@ -22,7 +22,6 @@ import io.github.radishsprouts.mapscribble.ui.BandLayout;
 import io.github.radishsprouts.mapscribble.ui.ScribbleUi;
 import io.github.radishsprouts.mapscribble.ui.UiPrefs;
 import java.awt.geom.Point2D;
-import java.lang.reflect.Field;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
@@ -77,11 +76,14 @@ public final class ScribbleBridge implements PrimaryMapBridge {
 
     /** 右列の「手書き」ボタン（全画面マップを開き直すたびに作り直される）。 */
     private IThemeButton toggleButton;
+
+    /** 試験専用。右列の「手書き」ボタンの実体（無ければ null）。gametest が画面の部品との同一性を比べるために読む。 */
+    public IThemeButton toggleButtonForTest() {
+        return toggleButton;
+    }
+
     /** 新しく足した切替ボタンが、画面の部品の一覧に二重に入っていないかを、まだ見ていない。 */
     private boolean toggleDedupePending;
-    /** Screen の描画する部品の一覧（private の renderables）。取れなければ null（一度だけ警告して諦める）。 */
-    private Field renderablesField;
-    private boolean renderablesFieldTried;
 
     // 消しゴム・編集でカーソルの下にあるメモの判定の使い回し（マウス・地図・メモが変わるまで同じ答え）
     private int hoverX = Integer.MIN_VALUE;
@@ -227,30 +229,7 @@ public final class ScribbleBridge implements PrimaryMapBridge {
     }
 
     private List<?> renderablesOf(Screen screen) {
-        if (!renderablesFieldTried) {
-            renderablesFieldTried = true;
-            String[] candidateNames = {"renderables", "field_33816", "f_169369_"};
-            for (String name : candidateNames) {
-                try {
-                    Field field = Screen.class.getDeclaredField(name);
-                    field.setAccessible(true);
-                    renderablesField = field;
-                    break;
-                } catch (NoSuchFieldException ignored) {
-                }
-            }
-            if (renderablesField == null) {
-                MapScribble.LOGGER.warn("Screen.renderables を読めないため、切替ボタンの二重登録を直せません");
-            }
-        }
-        if (renderablesField == null) {
-            return null;
-        }
-        try {
-            return (List<?>) renderablesField.get(screen);
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            return null;
-        }
+        return ScreenCompat.renderables(screen);
     }
 
     /** キーなどでモードが変わった時に、ボタンの見た目を状態へ合わせる（比べるだけで軽い）。 */

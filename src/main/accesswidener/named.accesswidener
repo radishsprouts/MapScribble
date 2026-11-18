@@ -1,2 +1,3 @@
 accessWidener	v2	named
 accessible	field	net/minecraft/world/level/biome/BiomeManager	biomeZoomSeed	J
+accessible	field	net/minecraft/client/gui/screens/Screen	renderables	Ljava/util/List;
