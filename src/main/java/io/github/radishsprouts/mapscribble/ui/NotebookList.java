@@ -1,5 +1,6 @@
 package io.github.radishsprouts.mapscribble.ui;
 
+import io.github.radishsprouts.mapscribble.compat.Texts;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.radishsprouts.mapscribble.compat.Gfx;
 import io.github.radishsprouts.mapscribble.compat.GuiCompat;
@@ -66,11 +67,11 @@ public final class NotebookList extends AbstractWidget {
 
     public NotebookList(Font font, int x, int y, int width, int visibleRows, Consumer<String> onPick) {
         super(x, y, width, visibleRows * NotebookLayout.ROW_HEIGHT + 2,
-                Component.translatable("mapscribble.notebook.list"));
+                Texts.tr("mapscribble.notebook.list"));
         this.font = font;
         this.visibleRows = visibleRows;
         this.onPick = onPick;
-        this.inUseLabel = "［" + Component.translatable("mapscribble.notebook.in_use").getString() + "］";
+        this.inUseLabel = "［" + Texts.tr("mapscribble.notebook.in_use").getString() + "］";
     }
 
     /** 一覧の中身を入れ替える。行が減ったら、スクロールとキーの選択を範囲内へ戻す。 */
@@ -312,7 +313,7 @@ public final class NotebookList extends AbstractWidget {
             int nameColor = dimmed ? GRAY
                     : (inUseKeyed ? WHITE
                     : (row.untitled() ? (row.inUse() ? GRAY_IN_USE : GRAY) : WHITE));
-            GuiCompat.text(g, font, Component.literal(nameShown(row)), x + NotebookLayout.NAME_X, textY, nameColor,
+            GuiCompat.text(g, font, Texts.lit(nameShown(row)), x + NotebookLayout.NAME_X, textY, nameColor,
                     !dimmed && !row.untitled());
         }
         int sub = dimmed ? GRAY : (inUseKeyed ? WHITE
@@ -320,9 +321,9 @@ public final class NotebookList extends AbstractWidget {
         // 列の位置は日付の右端（274）から逆算する。件数の右端 = 日付の左端 − 8
         int dateWidth = font.width(row.date());
         int countWidth = font.width(row.count());
-        GuiCompat.text(g, font, Component.literal(row.date()), x + NotebookLayout.DATE_RIGHT_X - dateWidth, textY, sub,
+        GuiCompat.text(g, font, Texts.lit(row.date()), x + NotebookLayout.DATE_RIGHT_X - dateWidth, textY, sub,
                 false);
-        GuiCompat.text(g, font, Component.literal(row.count()), x + NotebookLayout.countRightX(dateWidth) - countWidth,
+        GuiCompat.text(g, font, Texts.lit(row.count()), x + NotebookLayout.countRightX(dateWidth) - countWidth,
                 textY, sub, false);
     }
 

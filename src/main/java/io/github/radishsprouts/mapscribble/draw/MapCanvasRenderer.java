@@ -1,5 +1,6 @@
 package io.github.radishsprouts.mapscribble.draw;
 
+import io.github.radishsprouts.mapscribble.compat.Texts;
 import io.github.radishsprouts.mapscribble.compat.Gfx;
 import io.github.radishsprouts.mapscribble.compat.GuiCompat;
 import io.github.radishsprouts.mapscribble.geom.CircleClip;
@@ -403,7 +404,7 @@ public final class MapCanvasRenderer {
             int top = -totalH / 2 - 2;
             GuiCompat.fill(gfx, left, top, right, top + totalH + 4, bg);
             for (int i = 0; i < c.lines.length; i++) {
-                GuiCompat.text(gfx, font, Component.literal(c.lines[i]), -c.lineWidths[i] / 2,
+                GuiCompat.text(gfx, font, Texts.lit(c.lines[i]), -c.lineWidths[i] / 2,
                         -totalH / 2 + i * font.lineHeight, fg, shadow);
             }
         } finally {

@@ -1,5 +1,6 @@
 package io.github.radishsprouts.mapscribble.ui;
 
+import io.github.radishsprouts.mapscribble.compat.Texts;
 import io.github.radishsprouts.mapscribble.compat.Gfx;
 import io.github.radishsprouts.mapscribble.MapScribble;
 import io.github.radishsprouts.mapscribble.compat.GuiCompat;
@@ -105,7 +106,7 @@ public final class ToolBand {
     private String hintFull = "";
     private String hintShown = "";
     private int hintShownWidth;
-    private Component hintShownComponent = Component.empty();
+    private Component hintShownComponent = Texts.empty();
     private boolean hintVisible;
     private boolean widthsChecked;
 
@@ -285,7 +286,7 @@ public final class ToolBand {
         }
         if (!BandLayout.hasSettings(state.tool())) {
             // 空白のままだと「壊れた／読み込み中」に見えるので、押せない灰色の1行で理由を示す
-            GuiCompat.text(g, font, Component.translatable("mapscribble.band.no_settings"),
+            GuiCompat.text(g, font, Texts.tr("mapscribble.band.no_settings"),
                     bx + BandLayout.NO_SETTINGS_X, by + BandLayout.NO_SETTINGS_Y, NO_SETTINGS_GRAY, false);
         }
 
@@ -314,12 +315,12 @@ public final class ToolBand {
         }
         String full = hint.args().isEmpty()
                 ? I18n.get(hint.translationKey())
-                : Component.translatable(hint.translationKey(), hint.args().toArray()).getString();
+                : Texts.tr(hint.translationKey(), hint.args().toArray()).getString();
         if (!full.equals(hintFull)) {
             // 全文が変わった時だけ切り直す（毎フレーム幅を測らない）
             hintFull = full;
             hintShown = fit(font, hint, full);
-            hintShownComponent = Component.literal(hintShown);
+            hintShownComponent = Texts.lit(hintShown);
             hintShownWidth = font.width(hintShown);
         }
         HintFit.Rect bg = HintFit.background(bx, by, screenH, hintShownWidth);
@@ -340,7 +341,7 @@ public final class ToolBand {
                 && hint.args().get(0) instanceof String name) {
             int room = max - font.width(I18n.get(hint.translationKey(), ""));
             String cut = cutWithEllipsis(font, name, room);
-            return Component.translatable(hint.translationKey(), cut).getString();
+            return Texts.tr(hint.translationKey(), cut).getString();
         }
         return cutWithEllipsis(font, full, max);
     }
@@ -441,7 +442,7 @@ public final class ToolBand {
         int textX = cell.x() + (cell.w() - textW) / 2;
         int textY = cell.y() + (cell.h() - font.lineHeight) / 2 + 1;
         int color = selected ? WHITE : (cell.equals(hover) ? WHITE : ICON_NORMAL);
-        GuiCompat.text(g, font, Component.literal(label), textX, textY, color, true);
+        GuiCompat.text(g, font, Texts.lit(label), textX, textY, color, true);
     }
 
     /** 塗りのボタン。左上から (2,2) に 12×9 の四角を、選んでいる色の縁と、塗りの濃さの内側で描く。 */
@@ -520,7 +521,7 @@ public final class ToolBand {
             // 説明の行が「…」で切れている間、行の上にマウスがあれば全文を出す（AC56）
             if (hintVisible && HintFit.showFullText(hintFull, hintShown, mouseX, mouseY, bx, by, screenH,
                     hintShownWidth)) {
-                GuiCompat.drawTooltip(g, font, List.of(Component.literal(hintFull)), mouseX, mouseY);
+                GuiCompat.drawTooltip(g, font, List.of(Texts.lit(hintFull)), mouseX, mouseY);
             }
             return;
         }
@@ -551,48 +552,48 @@ public final class ToolBand {
                 Tool tool = Tool.values()[cell.index()];
                 String key = HintResolver.toolKey(tool);
                 String keyLabel = ScribbleKeys.toolKeyLabel(tool);
-                lines.add(keyLabel == null ? Component.translatable(key)
-                        : Component.translatable("mapscribble.tool.tooltip", Component.translatable(key), keyLabel));
-                lines.add(gray(Component.translatable(key + ".desc")));
+                lines.add(keyLabel == null ? Texts.tr(key)
+                        : Texts.tr("mapscribble.tool.tooltip", Texts.tr(key), keyLabel));
+                lines.add(gray(Texts.tr(key + ".desc")));
             }
             case UNDO -> {
-                lines.add(Component.translatable("mapscribble.undo"));
+                lines.add(Texts.tr("mapscribble.undo"));
                 if (!canUndo) {
-                    lines.add(gray(Component.translatable("mapscribble.undo.none")));
+                    lines.add(gray(Texts.tr("mapscribble.undo.none")));
                 }
             }
             case REDO -> {
-                lines.add(Component.translatable("mapscribble.redo"));
+                lines.add(Texts.tr("mapscribble.redo"));
                 if (!canRedo) {
-                    lines.add(gray(Component.translatable("mapscribble.redo.none")));
+                    lines.add(gray(Texts.tr("mapscribble.redo.none")));
                 }
             }
             case TEXT_VISIBILITY -> {
                 String key = textVisible ? "mapscribble.text_visibility.hide" : "mapscribble.text_visibility.show";
-                lines.add(Component.translatable(key));
-                lines.add(gray(Component.translatable(key + ".desc")));
+                lines.add(Texts.tr(key));
+                lines.add(gray(Texts.tr(key + ".desc")));
             }
-            case VISIBILITY -> lines.add(Component.translatable(
+            case VISIBILITY -> lines.add(Texts.tr(
                     visible ? "mapscribble.visibility.hide" : "mapscribble.visibility.show"));
             case MENU -> {
-                lines.add(Component.translatable("mapscribble.menu"));
-                lines.add(gray(Component.translatable("mapscribble.menu.desc")));
+                lines.add(Texts.tr("mapscribble.menu"));
+                lines.add(gray(Texts.tr("mapscribble.menu.desc")));
             }
             case EXIT -> {
-                lines.add(Component.translatable("mapscribble.button.toggle.on"));
-                lines.add(gray(Component.translatable("mapscribble.button.toggle.on.desc")));
+                lines.add(Texts.tr("mapscribble.button.toggle.on"));
+                lines.add(gray(Texts.tr("mapscribble.button.toggle.on.desc")));
             }
-            case WIDTH -> lines.add(Component.translatable(switch (cell.index()) {
+            case WIDTH -> lines.add(Texts.tr(switch (cell.index()) {
                 case 1 -> "mapscribble.width.thin";
                 case 2 -> "mapscribble.width.medium";
                 default -> "mapscribble.width.thick";
             }));
-            case TEXT_SIZE -> lines.add(Component.translatable("mapscribble.text_size.tooltip",
-                    Component.translatable(TextSize.values()[cell.index()].translationKey())));
-            case FILL -> lines.add(Component.translatable("mapscribble.fill.tooltip",
-                    Component.translatable(FillLevel.values()[cell.index()].translationKey())));
-            case COLOR -> lines.add(Component.translatable("mapscribble.color.tooltip",
-                    Component.translatable(NoteColor.values()[cell.index()].translationKey())));
+            case TEXT_SIZE -> lines.add(Texts.tr("mapscribble.text_size.tooltip",
+                    Texts.tr(TextSize.values()[cell.index()].translationKey())));
+            case FILL -> lines.add(Texts.tr("mapscribble.fill.tooltip",
+                    Texts.tr(FillLevel.values()[cell.index()].translationKey())));
+            case COLOR -> lines.add(Texts.tr("mapscribble.color.tooltip",
+                    Texts.tr(NoteColor.values()[cell.index()].translationKey())));
         }
         return lines;
     }

@@ -1,5 +1,6 @@
 package io.github.radishsprouts.mapscribble.map;
 
+import io.github.radishsprouts.mapscribble.compat.Texts;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.radishsprouts.mapscribble.compat.Gfx;
 import io.github.radishsprouts.mapscribble.compat.GuiCompat;
@@ -379,16 +380,16 @@ public final class ScreenMapHost {
         if (movePhase == MovePhase.HELD) {
             // 掴んでいる間は置き方の案内を1行だけ。押している間・ドラッグ中は移動先を隠さないよう何も出さない
             GuiCompat.drawTooltip(gfx, Minecraft.getInstance().font,
-                    List.of(GuiCompat.withColor(Component.translatable("mapscribble.button.toggle.place"), TOOLTIP_GRAY)),
+                    List.of(GuiCompat.withColor(Texts.tr("mapscribble.button.toggle.place"), TOOLTIP_GRAY)),
                     mouseX, mouseY);
         } else if (hovered && !moving) {
             String key = modeOn ? "mapscribble.button.toggle.on" : "mapscribble.button.toggle.off";
             List<Component> lines = new ArrayList<>();
-            lines.add(Component.translatable(key));
-            lines.add(GuiCompat.withColor(Component.translatable(key + ".desc"), TOOLTIP_GRAY));
-            lines.add(GuiCompat.withColor(Component.translatable("mapscribble.button.toggle.move"), TOOLTIP_GRAY));
+            lines.add(Texts.tr(key));
+            lines.add(GuiCompat.withColor(Texts.tr(key + ".desc"), TOOLTIP_GRAY));
+            lines.add(GuiCompat.withColor(Texts.tr("mapscribble.button.toggle.move"), TOOLTIP_GRAY));
             if (savedPlacement(adapter) != null) {
-                lines.add(GuiCompat.withColor(Component.translatable("mapscribble.button.toggle.reset"), TOOLTIP_GRAY));
+                lines.add(GuiCompat.withColor(Texts.tr("mapscribble.button.toggle.reset"), TOOLTIP_GRAY));
             }
             GuiCompat.drawTooltip(gfx, Minecraft.getInstance().font, lines, mouseX, mouseY);
         }
