@@ -11,7 +11,6 @@ import io.github.radishsprouts.mapscribble.geom.ClipRegion;
 import io.github.radishsprouts.mapscribble.geom.MapFrame;
 import io.github.radishsprouts.mapscribble.geom.MinimapGeometry;
 import io.github.radishsprouts.mapscribble.geom.MinimapSource;
-import io.github.radishsprouts.mapscribble.map.xaero.XaeroMinimapSource;
 import io.github.radishsprouts.mapscribble.model.Memo;
 import io.github.radishsprouts.mapscribble.store.MemoRepository;
 import java.util.List;
@@ -30,7 +29,7 @@ import net.minecraft.client.Minecraft;
 public final class MinimapHudRenderer {
     /** ミニマップ専用の描画エンジン。全画面マップ（{@link ScreenMapHost}）とはキャッシュを分ける。 */
     private static MapCanvasRenderer canvasRenderer;
-    private static final MinimapSource SOURCE = new XaeroMinimapSource();
+    private static final MinimapSource SOURCE = MapIntegrations.minimapSource();
 
     /** 描画中の例外をログに出す回数の上限（毎フレーム出さないため）。 */
     private static final int MAX_ERROR_LOGS = 3;
