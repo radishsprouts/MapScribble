@@ -61,12 +61,13 @@ public class ToggleButtonClientGameTest implements FabricClientGameTest {
     }
 
     /**
-     * MapScribble の切替ボタンか。ScribbleBridge が今持っている切替ボタンの実体と同じ実体かで見分ける
-     * （以前はアイコンの識別子を JourneyMap の ThemeButton の private の icon から読んでいた）。
+     * MapScribble の切替ボタンか。ScribbleBridge がこれまでに作ったどれかの切替ボタンと同じ実体かで見分ける。
+     * 今のボタンだけでなく、開き直す前の古いボタンが画面に残っていても数えるので、「古い実体が同じ所に残る」
+     * 不具合も検出できる（以前はアイコンの識別子を JourneyMap の ThemeButton の private の icon から読んでいた）。
      */
     private static boolean isMapScribbleToggle(Object part) {
         ScribbleBridge bridge = ScribbleBridge.instance();
-        return bridge != null && part == bridge.toggleButtonForTest();
+        return bridge != null && bridge.isToggleButtonForTest(part);
     }
 
     private static List<Object> togglesIn(List<?> parts) {

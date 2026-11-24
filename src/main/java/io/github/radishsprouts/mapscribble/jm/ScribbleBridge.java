@@ -27,6 +27,7 @@ import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.function.Supplier;
 import journeymap.api.v2.client.IClientAPI;
 import journeymap.api.v2.client.event.FullscreenMapEvent;
@@ -80,6 +81,28 @@ public final class ScribbleBridge implements PrimaryMapBridge {
     /** 試験専用。右列の「手書き」ボタンの実体（無ければ null）。gametest が画面の部品との同一性を比べるために読む。 */
     public IThemeButton toggleButtonForTest() {
         return toggleButton;
+    }
+
+    /**
+     * これまでに作った「手書き」ボタンの実体（開き直しのたびに作るので複数になる）。弱い参照なので、
+     * JourneyMap が捨てた古い画面のボタンは自然に消える。作る時に1つ足すだけで、描画の毎フレームには触らない。
+     */
+    private final Set<IThemeButton> createdToggleButtons = Collections.newSetFromMap(new WeakHashMap<>());
+
+    /**
+     * 試験専用。{@code part} が、MapScribble がこれまでに作ったどれかの「手書き」ボタンと同じ実体か。
+     * 今のボタン（{@link #toggleButtonForTest()}）だけでなく、開き直す前の古いボタンが画面に残っている場合も真になる。
+     */
+    public boolean isToggleButtonForTest(Object part) {
+        if (part == null) {
+            return false;
+        }
+        for (IThemeButton created : createdToggleButtons) {
+            if (created == part) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 新しく足した切替ボタンが、画面の部品の一覧に二重に入っていないかを、まだ見ていない。 */
@@ -198,6 +221,9 @@ public final class ScribbleBridge implements PrimaryMapBridge {
                     state.toggleMode();
                     button.setToggled(state.isModeOn());
                 });
+        if (toggleButton != null) {
+            createdToggleButtons.add(toggleButton);
+        }
         toggleDedupePending = true;
     }
 
