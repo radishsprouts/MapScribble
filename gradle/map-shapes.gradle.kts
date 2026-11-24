@@ -34,14 +34,20 @@ abstract class ExtractNestedJars : DefaultTask() {
 
     @TaskAction
     fun extract() {
-        val out = outputDir.get().asFile
+        NestedJars.extract(source.files, nameContains.get(), outputDir.get().asFile)
+    }
+}
+
+// 取り出しの本体。タスクと、Fabric（remap）の構成の先取り（mapShapeEagerNested）の両方が使う
+object NestedJars {
+    fun extract(sources: Set<java.io.File>, nameContains: List<String>, out: java.io.File) {
         out.deleteRecursively()
         out.mkdirs()
-        val wanted = nameContains.get().map { it.lowercase() }
+        val wanted = nameContains.map { it.lowercase() }
         var found = 0
         // 同梱の jar（名前を問わず）の数。0 なら、その版の地図 MOD は何も同梱しない版である
         var bundled = 0
-        for (jar in source.files) {
+        for (jar in sources) {
             ZipFile(jar).use { zip ->
                 for (entry in zip.entries()) {
                     val name = entry.name
@@ -61,7 +67,7 @@ abstract class ExtractNestedJars : DefaultTask() {
         // ScreenBase などの型が地図 MOD の jar 自身に入っている）は、取り出すものが無いのが正しい。空のまま成功にする。
         // 同梱の jar が有るのに目当ての名前が無い時（同梱の名前が変わった等）は、取り違えを見逃さないよう失敗にする
         check(found > 0 || bundled == 0) {
-            "${source.files.map { it.name }} には同梱の jar が $bundled 個ありますが、${nameContains.get()} を名前に含むものがありません"
+            "${sources.map { it.name }} には同梱の jar が $bundled 個ありますが、${nameContains} を名前に含むものがありません"
         }
     }
 }
@@ -73,6 +79,8 @@ val shapeLoader: String = extraOf("mapShapeLoader")
 val shapeSetup: (SourceSet) -> Unit = extraOf("mapShapeSetup")
 val shapeAddMod: (SourceSet, Dependency) -> Unit = extraOf("mapShapeAddMod")
 val shapeAddJar: (SourceSet, Dependency) -> Unit = extraOf("mapShapeAddJar")
+// true なら、同梱の jar の依存が解決される時に、その場で取り出す（Fabric の remap 構成。下の nested の節を参照）
+val shapeEagerNested: Boolean = project.extensions.extraProperties.let { if (it.has("mapShapeEagerNested")) it.get("mapShapeEagerNested") as Boolean else false }
 
 fun prop(name: String): String? = project.findProperty(name)?.toString()?.takeIf { it.isNotBlank() }
 fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
@@ -176,7 +184,21 @@ val shapeSets = shapes.map { (name, prefix) ->
             nameContains.set(nested)
             outputDir.set(layout.buildDirectory.dir("mapshapes/$name-nested"))
         }
-        shapeAddJar(ss, single(files(extract.map { it.outputDir.asFileTree.matching { include("*.jar") } }).builtBy(extract)))
+        val nestedDir = layout.buildDirectory.dir("mapshapes/$name-nested")
+        val nestedFiles = if (shapeEagerNested) {
+            // Loom は mod 系の configuration（remap が要る Fabric）の依存を、タスクの実行より前の設定の段階で解決して
+            // 開発名へ変換する。依存をタスクの出力へ向けるだけでは、その時点の取り出しは未実行で、変換される jar が0個になる
+            // （clean 直後のビルドで xaero.lib.client.config が見つからない原因。取り出し済みの2回目は通る）。
+            // そのため、依存が解決される時にここで取り出す。タスクは同じ結果を作り直すだけ
+            files(provider {
+                val dir = nestedDir.get().asFile
+                NestedJars.extract(raw.resolve(), nested, dir)
+                dir.listFiles { f -> f.name.endsWith(".jar") }!!.toList()
+            })
+        } else {
+            files(extract.map { it.outputDir.asFileTree.matching { include("*.jar") } }).builtBy(extract)
+        }
+        shapeAddJar(ss, single(nestedFiles))
         // 依存の builtBy はローダーごとの configuration（Loom の remap 等）を通ると伝わらないことがあるので、
         // 形のコンパイルが取り出しの後に動くことを、タスクの依存として直接結ぶ（clean からでも先に取り出される）
         tasks.named(ss.compileJavaTaskName) { dependsOn(extract) }
