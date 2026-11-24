@@ -4,8 +4,10 @@ import com.mojang.blaze3d.platform.InputConstants;
 import io.github.radishsprouts.mapscribble.draw.DrawingState;
 import io.github.radishsprouts.mapscribble.draw.ScribbleSession;
 import io.github.radishsprouts.mapscribble.draw.Tool;
+import io.github.radishsprouts.mapscribble.compat.ScreenCompat;
 import io.github.radishsprouts.mapscribble.geom.Projection;
 import io.github.radishsprouts.mapscribble.geom.Shapes;
+import io.github.radishsprouts.mapscribble.jm.ScribbleBridge;
 import io.github.radishsprouts.mapscribble.model.MapPoint;
 import io.github.radishsprouts.mapscribble.model.Memo;
 import io.github.radishsprouts.mapscribble.model.MemoKind;
@@ -15,8 +17,8 @@ import io.github.radishsprouts.mapscribble.store.StoreSession;
 import io.github.radishsprouts.mapscribble.ui.BandLayout;
 import io.github.radishsprouts.mapscribble.ui.FillLevel;
 import io.github.radishsprouts.mapscribble.ui.NoteColor;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
+import journeymap.client.ui.UIManager;
+import journeymap.client.ui.fullscreen.Fullscreen;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -71,15 +73,8 @@ public class ScreenshotClientGameTest implements FabricClientGameTest {
         System.out.println("[MS-SHOT] " + message);
     }
 
-    private static Object openFullscreen() {
-        try {
-            Class<?> ui = Class.forName("journeymap.client.ui.UIManager");
-            Object instance = ui.getField("INSTANCE").get(null);
-            Method open = ui.getMethod("getOrOpenFullscreenMap");
-            return open.invoke(instance);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+    private static Fullscreen openFullscreen() {
+        return UIManager.INSTANCE.getOrOpenFullscreenMap();
     }
 
     private static String screenName(Minecraft client) {
@@ -91,28 +86,22 @@ public class ScreenshotClientGameTest implements FabricClientGameTest {
         return screen == null ? "null" : screen.getClass().getName();
     }
 
-    private static double center(Object fullscreen, String method) {
-        try {
-            return (Double) fullscreen.getClass().getMethod(method, boolean.class).invoke(fullscreen, true);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+    private static double centerX(Object fullscreen) {
+        return ((Fullscreen) fullscreen).getCenterBlockX(true);
+    }
+
+    private static double centerZ(Object fullscreen) {
+        return ((Fullscreen) fullscreen).getCenterBlockZ(true);
     }
 
     /** 1 ブロックの画面上の大きさ（物理ピクセル。UIState.blockSize）。 */
     private static double blockSize(Object fullscreen) {
-        try {
-            Object uiState = fullscreen.getClass().getMethod("getUiState").invoke(fullscreen);
-            Field field = uiState.getClass().getField("blockSize");
-            return ((Number) field.get(uiState)).doubleValue();
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+        return ((Fullscreen) fullscreen).getUiState().blockSize;
     }
 
     private static Projection projection(ClientGameTestContext context, Object fullscreen) {
         return context.computeOnClient(client -> new Projection(
-                center(fullscreen, "getCenterBlockX"), center(fullscreen, "getCenterBlockZ"), blockSize(fullscreen),
+                centerX(fullscreen), centerZ(fullscreen), blockSize(fullscreen),
                 client.getWindow().getWidth(), client.getWindow().getHeight()));
     }
 
@@ -437,35 +426,18 @@ public class ScreenshotClientGameTest implements FabricClientGameTest {
         if (screen == null) {
             return null;
         }
-        try {
-            Field renderables = Screen.class.getDeclaredField("renderables");
-            renderables.setAccessible(true);
-            for (Object part : (List<?>) renderables.get(screen)) {
-                for (Class<?> c = part.getClass(); c != null; c = c.getSuperclass()) {
-                    if (c.getName().equals("journeymap.client.ui.theme.ThemeButton")) {
-                        Field icon = c.getDeclaredField("icon");
-                        icon.setAccessible(true);
-                        Object id = icon.get(part);
-                        if (id != null && id.toString().contains("mapscribble") && id.toString().contains("toggle")) {
-                            return (AbstractWidget) part;
-                        }
-                    }
-                }
+        // MapScribble の切替ボタンの実体（ScribbleBridge が持つもの）と同じ実体を、画面の部品の中から探す
+        ScribbleBridge bridge = ScribbleBridge.instance();
+        Object toggle = bridge == null ? null : bridge.toggleButtonForTest();
+        if (toggle == null) {
+            return null;
+        }
+        for (Object part : ScreenCompat.renderables(screen)) {
+            if (part == toggle) {
+                return (AbstractWidget) part;
             }
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
         }
         return null;
-    }
-
-    private static Field storeField(String name) {
-        try {
-            Field f = MemoStore.class.getDeclaredField(name);
-            f.setAccessible(true);
-            return f;
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     /** 帯の説明の一時のお知らせ（4 秒）が消えるのを待つ（お知らせが「0件」「隠している」より優先されるため）。 */
@@ -504,47 +476,26 @@ public class ScreenshotClientGameTest implements FabricClientGameTest {
         snap(context, holder, prefix, "08_hint_loading");
 
         MemoStore store = (MemoStore) StoreSession.repository();
-        Field writable = storeField("writable");
         try {
-            context.runOnClient(client -> {
-                try {
-                    writable.setBoolean(store, false);
-                } catch (IllegalAccessException e) {
-                    throw new IllegalStateException(e);
-                }
-            });
+            context.runOnClient(client -> store.setWritableForTest(false));
             waitNoticeExpire(context);
             snap(context, holder, prefix, "08_hint_not_ready");
 
-            @SuppressWarnings("unchecked")
-            Consumer<String> problem = (Consumer<String>) storeField("problemHandler").get(store);
+            Consumer<String> problem = store.problemHandlerForTest();
             context.runOnClient(client -> problem.accept("test"));
             context.waitTicks(3);
             snap(context, holder, prefix, "08_hint_load_failed");
-        } catch (IllegalAccessException e) {
-            throw new IllegalStateException(e);
         } finally {
-            context.runOnClient(client -> {
-                try {
-                    writable.setBoolean(store, true);
-                } catch (IllegalAccessException e) {
-                    throw new IllegalStateException(e);
-                }
-            });
+            context.runOnClient(client -> store.setWritableForTest(true));
             context.waitTicks(3);
         }
 
-        try {
-            @SuppressWarnings("unchecked")
-            Consumer<Boolean> saveState = (Consumer<Boolean>) storeField("saveStateHandler").get(store);
-            context.runOnClient(client -> saveState.accept(true));
-            context.waitTicks(4);
-            snap(context, holder, prefix, "08_hint_save_failed");
-            context.runOnClient(client -> saveState.accept(false));
-            context.waitTicks(4);
-        } catch (IllegalAccessException e) {
-            throw new IllegalStateException(e);
-        }
+        Consumer<Boolean> saveState = store.saveStateHandlerForTest();
+        context.runOnClient(client -> saveState.accept(true));
+        context.waitTicks(4);
+        snap(context, holder, prefix, "08_hint_save_failed");
+        context.runOnClient(client -> saveState.accept(false));
+        context.waitTicks(4);
 
         // 初回の既定（囲み・赤・中）。他の試験が変えた値を、起動直後の既定へ戻してから撮る
         context.runOnClient(client -> {

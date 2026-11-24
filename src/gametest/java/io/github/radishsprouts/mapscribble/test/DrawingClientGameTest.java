@@ -7,7 +7,8 @@ import io.github.radishsprouts.mapscribble.draw.Tool;
 import io.github.radishsprouts.mapscribble.model.Memo;
 import io.github.radishsprouts.mapscribble.model.MemoKind;
 import io.github.radishsprouts.mapscribble.store.StoreSession;
-import java.lang.reflect.Method;
+import journeymap.client.ui.UIManager;
+import journeymap.client.ui.fullscreen.Fullscreen;
 import java.util.List;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -36,16 +37,9 @@ public class DrawingClientGameTest implements FabricClientGameTest {
         }
     }
 
-    /** 全画面マップ（journeymap.client.ui.fullscreen.Fullscreen）を開く。JourneyMap の内部クラスなのでリフレクションで呼ぶ。 */
-    private static Object openFullscreen(Minecraft client) {
-        try {
-            Class<?> ui = Class.forName("journeymap.client.ui.UIManager");
-            Object instance = ui.getField("INSTANCE").get(null);
-            Method open = ui.getMethod("getOrOpenFullscreenMap");
-            return open.invoke(instance);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+    /** 全画面マップ（journeymap.client.ui.fullscreen.Fullscreen）を開く。JourneyMap 6 の本体の jar を型付きで呼ぶ。 */
+    private static Fullscreen openFullscreen(Minecraft client) {
+        return UIManager.INSTANCE.getOrOpenFullscreenMap();
     }
 
     private static String screenName(Minecraft client) {
@@ -57,20 +51,12 @@ public class DrawingClientGameTest implements FabricClientGameTest {
         return screen == null ? "null" : screen.getClass().getName();
     }
 
-    private static double center(Object fullscreen, String method) {
-        try {
-            return (Double) fullscreen.getClass().getMethod(method, boolean.class).invoke(fullscreen, true);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
     private static double centerX(Object fullscreen) {
-        return center(fullscreen, "getCenterBlockX");
+        return ((Fullscreen) fullscreen).getCenterBlockX(true);
     }
 
     private static double centerZ(Object fullscreen) {
-        return center(fullscreen, "getCenterBlockZ");
+        return ((Fullscreen) fullscreen).getCenterBlockZ(true);
     }
 
     private static int memoCount(ClientGameTestContext context) {

@@ -5,7 +5,8 @@ import io.github.radishsprouts.mapscribble.draw.DrawingController;
 import io.github.radishsprouts.mapscribble.draw.DrawingState;
 import io.github.radishsprouts.mapscribble.draw.ScribbleSession;
 import io.github.radishsprouts.mapscribble.draw.Tool;
-import java.lang.reflect.Method;
+import journeymap.client.ui.UIManager;
+import journeymap.client.ui.fullscreen.Fullscreen;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -32,14 +33,7 @@ public class CloseDuringDragClientGameTest implements FabricClientGameTest {
     }
 
     private static void openFullscreen() {
-        try {
-            Class<?> ui = Class.forName("journeymap.client.ui.UIManager");
-            Object instance = ui.getField("INSTANCE").get(null);
-            Method open = ui.getMethod("getOrOpenFullscreenMap");
-            open.invoke(instance);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+        UIManager.INSTANCE.getOrOpenFullscreenMap();
     }
 
     private static String screenName(Minecraft client) {

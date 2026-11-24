@@ -1,9 +1,11 @@
 package io.github.radishsprouts.mapscribble.test;
 
+import io.github.radishsprouts.mapscribble.compat.ScreenCompat;
 import io.github.radishsprouts.mapscribble.draw.DrawingState;
 import io.github.radishsprouts.mapscribble.draw.ScribbleSession;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
+import io.github.radishsprouts.mapscribble.jm.ScribbleBridge;
+import journeymap.api.v2.client.fullscreen.IThemeButton;
+import journeymap.client.ui.UIManager;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -37,14 +39,7 @@ public class ToggleButtonClientGameTest implements FabricClientGameTest {
     }
 
     private static void openFullscreen() {
-        try {
-            Class<?> ui = Class.forName("journeymap.client.ui.UIManager");
-            Object instance = ui.getField("INSTANCE").get(null);
-            Method open = ui.getMethod("getOrOpenFullscreenMap");
-            open.invoke(instance);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+        UIManager.INSTANCE.getOrOpenFullscreenMap();
     }
 
     private static Screen currentScreen(Minecraft client) {
@@ -60,33 +55,18 @@ public class ToggleButtonClientGameTest implements FabricClientGameTest {
         return screen == null ? "null" : screen.getClass().getName();
     }
 
-    /** Screen が持つ「描画する部品」の一覧（private の renderables）。 */
-    @SuppressWarnings("unchecked")
+    /** Screen が持つ「描画する部品」の一覧（Access Widener / Access Transformer で開けた renderables）。 */
     private static List<Object> renderablesOf(Screen screen) {
-        try {
-            Field field = Screen.class.getDeclaredField("renderables");
-            field.setAccessible(true);
-            return new ArrayList<>((List<Object>) field.get(screen));
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+        return new ArrayList<>(ScreenCompat.renderables(screen));
     }
 
-    /** MapScribble の切替ボタンか（アイコンの識別子で見分ける。JourneyMap の ThemeButton の icon）。 */
+    /**
+     * MapScribble の切替ボタンか。ScribbleBridge が今持っている切替ボタンの実体と同じ実体かで見分ける
+     * （以前はアイコンの識別子を JourneyMap の ThemeButton の private の icon から読んでいた）。
+     */
     private static boolean isMapScribbleToggle(Object part) {
-        for (Class<?> c = part.getClass(); c != null; c = c.getSuperclass()) {
-            if (c.getName().equals("journeymap.client.ui.theme.ThemeButton")) {
-                try {
-                    Field icon = c.getDeclaredField("icon");
-                    icon.setAccessible(true);
-                    Object id = icon.get(part);
-                    return id != null && id.toString().contains("mapscribble") && id.toString().contains("toggle");
-                } catch (ReflectiveOperationException e) {
-                    throw new IllegalStateException(e);
-                }
-            }
-        }
-        return false;
+        ScribbleBridge bridge = ScribbleBridge.instance();
+        return bridge != null && part == bridge.toggleButtonForTest();
     }
 
     private static List<Object> togglesIn(List<?> parts) {
@@ -100,11 +80,7 @@ public class ToggleButtonClientGameTest implements FabricClientGameTest {
     }
 
     private static Boolean toggledOf(Object button) {
-        try {
-            return (Boolean) button.getClass().getMethod("getToggled").invoke(button);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+        return ((IThemeButton) button).getToggled();
     }
 
     /** 今の全画面マップの切替ボタンを数えて検査し、ボタンを1つ返す。 */
