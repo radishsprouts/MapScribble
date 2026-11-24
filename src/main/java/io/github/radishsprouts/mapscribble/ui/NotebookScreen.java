@@ -48,12 +48,14 @@ public final class NotebookScreen extends Screen {
     }
 
     private static final int CURTAIN = 0x80000000;
-    private static final int PANEL_BG = 0xF0202428;
+    /** 不透明（背後の帯の説明の行の文字が透けて読めないように。文字入力の画面など、ほかの画面の背景は変えない）。 */
+    private static final int PANEL_BG = 0xFF202428;
     private static final int PANEL_EDGE = 0xFF50565E;
     private static final int WHITE = 0xFFFFFFFF;
     private static final int GRAY = 0xFFA0A0A0;
     private static final int LABEL = 0xFFE0E0E0;
-    private static final int RENAME_EDIT_WIDTH = 190;
+    /** 入力欄を作る時の幅。実際の幅は、使用中の行に重ねる時に件数の左端に合わせて決める（{@link #fitRenameEdit}）。 */
+    private static final int RENAME_EDIT_INITIAL_WIDTH = 190;
 
     private final Screen parent;
     private final NotebookAccess access;
@@ -90,8 +92,14 @@ public final class NotebookScreen extends Screen {
     /** 「…」で切った行にマウスを載せた時に全文を出すための、この描画の候補。 */
     private final List<Truncated> truncated = new ArrayList<>();
 
-    private record Truncated(int x, int y, int w, String full) {
+    private record Truncated(int x, int y, int w, List<Component> lines) {
     }
+
+    /** ボタンのホバーで出す説明（無ければ null）。バニラの Tooltip は使わない（幅 170 で折るため）。 */
+    private List<Component> renameTip;
+    private List<Component> newTip;
+    private List<Component> moveAllTip;
+    private List<Component> moveVisibleTip;
 
     /** フォーカスのあった部品の役目（作り直しで部品が新しくなっても、役目で対応づける。設計書 3.7）。 */
     private enum Role { NONE, SPLIT, LIST, EDIT, RENAME, NEW, MOVE_ALL, MOVE_VISIBLE, DONE }
@@ -101,6 +109,13 @@ public final class NotebookScreen extends Screen {
     }
 
     private Kept kept;
+
+    /**
+     * メモ帳の状態の変化（読み込みの完了など）を受ける口。画面を開いている間だけ登録する（init で足し、removed で外す）。
+     * 作り直し（窓の大きさの変更）では removed が呼ばれないので、登録済みなら足さない。
+     */
+    private final Runnable notebookListener = this::onNotebookChanged;
+    private boolean listening;
 
     public NotebookScreen(Screen parent, NotebookAccess access, NotebookExtras extras, Callbacks callbacks) {
         super(Texts.tr("mapscribble.notebook.title"));
@@ -154,7 +169,7 @@ public final class NotebookScreen extends Screen {
 
         // 入力欄は作り直しをまたいで同じものを使う（打った文字・カーソル・選んでいる範囲がそのまま残る）
         if (renameEdit == null) {
-            renameEdit = new EditBox(font, left, py + layout.listY(), RENAME_EDIT_WIDTH, NotebookLayout.ROW_HEIGHT,
+            renameEdit = new EditBox(font, left, py + layout.listY(), RENAME_EDIT_INITIAL_WIDTH, NotebookLayout.ROW_HEIGHT,
                     Texts.tr("mapscribble.notebook.rename.label"));
             renameEdit.setMaxLength(NotebookPanel.NAME_MAX);
         }
@@ -183,13 +198,51 @@ public final class NotebookScreen extends Screen {
         if (renaming) {
             positionRenameEdit();
         }
+        if (!listening) {
+            listening = true;
+            extras.addListener(notebookListener);
+        }
+    }
+
+    /** メモ帳の状態が変わった（読み込みの完了など）。描画スレッドの外から来ても、主スレッドで行を出し直す。 */
+    private void onNotebookChanged() {
+        Minecraft.getInstance().execute(() -> {
+            if (listening) {
+                refresh();
+                if (renaming) {
+                    positionRenameEdit();
+                }
+            }
+        });
+    }
+
+    /** 画面を離れる時（閉じる・確認画面へ移る）に受け手を外す。戻ってきた時は init で付け直す。 */
+    @Override
+    public void removed() {
+        if (listening) {
+            listening = false;
+            extras.removeListener(notebookListener);
+        }
+        super.removed();
     }
 
     /** 名前を変えている間、入力欄を使用中の行に重ねる（行が見えていなければそのまま）。 */
     private void positionRenameEdit() {
+        fitRenameEdit();
+    }
+
+    /**
+     * 入力欄を使用中の行に重ね、右端を名前の右端の上限（件数の左端 − 6）に合わせる（設計書 3.7）。
+     * 長い名前は欄の中でスクロールする（バニラのまま）。行が見えていなければそのまま。
+     */
+    private void fitRenameEdit() {
         int[] bounds = list.inUseRowBounds();
         if (bounds != null) {
-            WidgetCompat.setPosition(renameEdit, bounds[0] + 2, bounds[1]);
+            WidgetCompat.setPosition(renameEdit, bounds[0] + NotebookLayout.EDIT_X, bounds[1]);
+            int width = list.inUseRenameEditWidth();
+            if (width > 0) {
+                WidgetCompat.setWidth(renameEdit, width);
+            }
         }
     }
 
@@ -345,17 +398,15 @@ public final class NotebookScreen extends Screen {
             newButton.setMessage(Texts.tr("gui.cancel"));
             renameButton.active = true;
             newButton.active = true;
-            WidgetCompat.setTooltip(renameButton, null);
-            WidgetCompat.setTooltip(newButton, null);
+            renameTip = null;
+            newTip = null;
         } else {
             renameButton.setMessage(Texts.tr("mapscribble.notebook.rename"));
             newButton.setMessage(Texts.tr("mapscribble.notebook.new"));
             renameButton.active = NotebookPanel.renameEnabled(kind) && idle && inUse() != null;
             newButton.active = NotebookPanel.newEnabled(kind) && idle;
-            WidgetCompat.setTooltip(renameButton, renameButton.active
-                    ? Texts.tr("mapscribble.notebook.rename.desc") : null);
-            WidgetCompat.setTooltip(newButton, newButton.active
-                    ? Texts.tr("mapscribble.notebook.new.desc") : null);
+            renameTip = renameButton.active ? List.of(Texts.tr("mapscribble.notebook.rename.desc")) : null;
+            newTip = newButton.active ? List.of(Texts.tr("mapscribble.notebook.new.desc")) : null;
         }
 
         refreshMoveButtons(kind, idle);
@@ -390,16 +441,15 @@ public final class NotebookScreen extends Screen {
             moveVisibleButton.active = available && idle && visible > 0;
         }
 
-        Component disabledOff = Texts.tr("mapscribble.notebook.move.disabled_off");
+        List<Component> disabledOff = List.of(Texts.tr("mapscribble.notebook.move.disabled_off"));
         NotebookAccess.Info current = inUse();
-        Component movable = current == null ? null : Texts.empty()
-                .append(Texts.tr("mapscribble.notebook.move.desc",
-                        NotebookNames.display(current.name())))
-                .append(Texts.lit("\n"))
-                .append(Texts.tr("mapscribble.notebook.move.desc2"));
-        WidgetCompat.setTooltip(moveAllButton, undoShown ? null : (kind == NotebookPanel.Kind.UNSPLIT ? disabledOff
-                : (moveAllButton.active ? movable : null)));
-        WidgetCompat.setTooltip(moveVisibleButton, kind == NotebookPanel.Kind.UNSPLIT ? disabledOff
+        List<Component> movable = current == null ? null : List.of(
+                Texts.tr("mapscribble.notebook.move.desc", NotebookNames.display(current.name())),
+                Texts.tr("mapscribble.notebook.move.desc2"));
+        // 「元に戻す」の間は、移すボタンの説明（…へ移します／確認の画面が出ます）をどちらのボタンにも出さない（設計書 3.7）
+        moveAllTip = undoShown ? null : (kind == NotebookPanel.Kind.UNSPLIT ? disabledOff
+                : (moveAllButton.active ? movable : null));
+        moveVisibleTip = undoShown ? null : (kind == NotebookPanel.Kind.UNSPLIT ? disabledOff
                 : (moveVisibleButton.active ? movable : null));
         if (!split) {
             moveAllButton.active = false;
@@ -500,7 +550,10 @@ public final class NotebookScreen extends Screen {
             final String id = newId;
             // このワールドで使うメモ帳にして、すぐ名前を変える状態に入る
             access.select(id, true, selected -> {
-                switchedTo = name;
+                // 選べた時だけ「使うメモ帳」にする（選べなかった時に、閉じた後の知らせを誤って出さない）
+                if (selected.ok()) {
+                    switchedTo = name;
+                }
                 refresh();
                 if (selected.ok()) {
                     startRename();
@@ -518,10 +571,7 @@ public final class NotebookScreen extends Screen {
         renameError = null;
         list.scrollToInUse();
         refresh();
-        int[] bounds = list.inUseRowBounds();
-        if (bounds != null) {
-            WidgetCompat.setPosition(renameEdit, bounds[0] + 2, bounds[1]);
-        }
+        fitRenameEdit();
         renameEdit.setValue(current.name());
         renameEdit.setHighlightPos(0);
         renameEdit.visible = true;
@@ -649,20 +699,21 @@ public final class NotebookScreen extends Screen {
             ScreenCompat.setScreen(this);
             restoreWithoutInitialFocus();
             if (yes) {
-                doMove(all, n, shownName);
+                doMove(all, shownName);
             }
         }, Texts.tr("mapscribble.notebook.confirm.title"), message,
                 Texts.tr("mapscribble.notebook.confirm.yes"), Texts.tr("gui.cancel")));
     }
 
-    private void doMove(boolean all, int n, String name) {
+    private void doMove(boolean all, String name) {
         moving = true;
         moveFailed = false;
         refresh();
         extras.move(all ? null : extras.legacyVisibleIds(), result -> {
             moving = false;
             if (result.ok()) {
-                movedCount = n;
+                // 実際に移った件数（押した時の件数ではなく、移す処理の結果）
+                movedCount = extras.lastMoved();
                 movedName = name;
                 moveUndone = false;
                 moveFailed = false;
@@ -866,7 +917,10 @@ public final class NotebookScreen extends Screen {
                     py + layout.addressY(), GRAY, false);
             if (!shown.equals(full)) {
                 int w = font.width(shown);
-                truncated.add(new Truncated(px + (NotebookLayout.PANEL_WIDTH - w) / 2, py + layout.addressY(), w, full));
+                // 1 行目はラベル、2 行目以降はアドレスの全文（折り返しは描く時に行う）
+                truncated.add(new Truncated(px + (NotebookLayout.PANEL_WIDTH - w) / 2, py + layout.addressY(), w,
+                        List.of(Texts.tr("mapscribble.notebook.address.label"),
+                                Texts.lit(address))));
             }
         }
 
@@ -895,16 +949,28 @@ public final class NotebookScreen extends Screen {
 
         drawLegacyLine(g, kind, left, py + layout.legacyY());
 
-        // 「…」で切った行・長い名前のホバー（全文をバニラのツールチップで出す）
+        // 「…」で切った行・長い名前・ボタンのホバー（全文を、幅 min(286, GUI 幅 − 24) で折り返したツールチップで出す。設計書 3.7）
         for (Truncated t : truncated) {
             if (mouseX >= t.x() && mouseX < t.x() + t.w() && mouseY >= t.y() - 1 && mouseY < t.y() + 9) {
-                GuiCompat.drawTooltip(g, font, List.of(Texts.lit(t.full())), mouseX, mouseY);
+                GuiCompat.drawWrappedTooltip(g, font, width, t.lines(), mouseX, mouseY);
                 return;
             }
         }
         String fullName = list.truncatedNameAt(mouseX, mouseY);
         if (fullName != null) {
-            GuiCompat.drawTooltip(g, font, List.of(Texts.lit(fullName)), mouseX, mouseY);
+            GuiCompat.drawWrappedTooltip(g, font, width, List.of(Texts.lit(fullName)), mouseX, mouseY);
+            return;
+        }
+        drawButtonTooltip(g, renameButton, renameTip, mouseX, mouseY);
+        drawButtonTooltip(g, newButton, newTip, mouseX, mouseY);
+        drawButtonTooltip(g, moveAllButton, moveAllTip, mouseX, mouseY);
+        drawButtonTooltip(g, moveVisibleButton, moveVisibleTip, mouseX, mouseY);
+    }
+
+    /** ボタンのツールチップ。バニラの Tooltip は幅 170 で折るので使わず、こちらで同じ幅の決まりで折って出す。 */
+    private void drawButtonTooltip(Gfx g, Button button, List<Component> tip, int mouseX, int mouseY) {
+        if (tip != null && button != null && button.visible && button.isMouseOver(mouseX, mouseY)) {
+            GuiCompat.drawWrappedTooltip(g, font, width, tip, mouseX, mouseY);
         }
     }
 
@@ -963,7 +1029,7 @@ public final class NotebookScreen extends Screen {
         String shown = NotebookPanel.ellipsize(text, NotebookLayout.CONTENT_WIDTH, font::width);
         GuiCompat.text(g, font, Texts.lit(shown), x, y, color, false);
         if (!shown.equals(text)) {
-            truncated.add(new Truncated(x, y, font.width(shown), text));
+            truncated.add(new Truncated(x, y, font.width(shown), List.of(Texts.lit(text))));
         }
     }
 

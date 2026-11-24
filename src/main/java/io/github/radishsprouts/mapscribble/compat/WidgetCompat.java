@@ -91,4 +91,9 @@ public final class WidgetCompat {
         widget.y = y;
         *///?}
     }
+
+    /** 部品の幅を変える（setWidth は 1.18.2 以降のすべての版にある）。 */
+    public static void setWidth(AbstractWidget widget, int width) {
+        widget.setWidth(width);
+    }
 }

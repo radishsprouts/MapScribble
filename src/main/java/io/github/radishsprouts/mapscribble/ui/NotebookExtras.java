@@ -66,6 +66,11 @@ public interface NotebookExtras {
         }
 
         @Override
+        public int lastMoved() {
+            return 0;
+        }
+
+        @Override
         public void move(Collection<UUID> ids, Consumer<NotebookAccess.Result> onDone) {
             onDone.accept(new NotebookAccess.Result(false, "mapscribble.notebook.move_failed"));
         }
@@ -81,6 +86,17 @@ public interface NotebookExtras {
 
     /** メモ帳の一覧を読み込み中か。 */
     boolean isLoading();
+
+    /**
+     * メモ帳の状態が変わった時（読み込みの完了・切り替わり・記録の更新）に呼ばれる受け手を足す。
+     * 画面は開いている間だけ足し、閉じる時に {@link #removeListener} で外す。既定は何もしない。
+     */
+    default void addListener(Runnable listener) {
+    }
+
+    /** {@link #addListener} で足した受け手を外す。既定は何もしない。 */
+    default void removeListener(Runnable listener) {
+    }
 
     /** このメモ帳のメモの件数。分からなければ 0。 */
     int noteCount(String notebookId);
@@ -105,6 +121,9 @@ public interface NotebookExtras {
 
     /** 直前に移した操作を、元に戻せるか。 */
     boolean canUndoMove();
+
+    /** 直前の {@link #move} で実際に移ったメモの数（onDone の中で読む）。 */
+    int lastMoved();
 
     /** 分ける前のメモを使用中のメモ帳へ移す。ids が null なら全部。元に戻すの履歴に積む。 */
     void move(Collection<UUID> ids, Consumer<NotebookAccess.Result> onDone);
