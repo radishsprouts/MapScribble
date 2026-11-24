@@ -35,8 +35,22 @@ class NotebookListKeyNeedsMinecraftTest {
             rows.add(new NotebookList.Row("id" + i, "メモ帳" + i, "0件", "2026/11/18", i == inUseIndex, false));
         }
         list.setRows(rows);
-        list.setFocused(true);
+        focus(list, true);
         return list;
+    }
+
+    /**
+     * 一覧のフォーカスの印を on にする（off にする）。1.20 以降は setFocused(boolean) が公開されている。
+     * 1.19.2 以前は protected なので、公開の changeFocus を使う（印を反転するので、今の印と違う時だけ呼ぶ）。
+     */
+    private static void focus(NotebookList list, boolean on) {
+        //? if >=1.20 {
+        list.setFocused(on);
+        //?} else {
+        /*if (list.isFocused() != on) {
+            list.changeFocus(true);
+        }
+        *///?}
     }
 
     private static boolean press(NotebookList list, int key) {
@@ -127,7 +141,7 @@ class NotebookListKeyNeedsMinecraftTest {
 
     private NotebookList emptyFocused(int visible) {
         NotebookList list = new NotebookList(null, 0, 0, 280, visible, picked::add);
-        list.setFocused(true);
+        focus(list, true);
         return list;
     }
 
@@ -228,7 +242,7 @@ class NotebookListKeyNeedsMinecraftTest {
         NotebookList fresh = new NotebookList(null, 0, 0, 280, 6, picked::add);
         fresh.setRows(rowsOf(8, 0));
         fresh.restore(snap);
-        fresh.setFocused(true);
+        focus(fresh, true);
         assertEquals("id5", fresh.cursorRowId());
         assertTrue(fresh.scrollOffset() <= 5 && 5 < fresh.scrollOffset() + fresh.visibleRowCount());
         assertTrue(fresh.scrollOffset() + fresh.visibleRowCount() <= fresh.rowCount());
@@ -247,7 +261,7 @@ class NotebookListKeyNeedsMinecraftTest {
         NotebookList fresh = new NotebookList(null, 0, 0, 280, 6, picked::add);
         fresh.setRows(rowsOf(3, 0));
         fresh.restore(snap);
-        fresh.setFocused(true);
+        focus(fresh, true);
         assertEquals("id2", fresh.cursorRowId());
     }
 
@@ -255,14 +269,14 @@ class NotebookListKeyNeedsMinecraftTest {
     void フォーカスが無ければ上下を取らない_行があっても() {
         NotebookList list = emptyFocused(6);
         list.setRows(rowsOf(4, 0));
-        list.setFocused(false);
+        focus(list, false);
         assertFalse(press(list, InputConstants.KEY_UP));
     }
 
     @Test
     void フォーカスが無ければキーを取らない() {
         NotebookList list = listWithInUse(3);
-        list.setFocused(false);
+        focus(list, false);
         assertFalse(press(list, InputConstants.KEY_DOWN));
     }
 }
