@@ -103,6 +103,8 @@ loom {
 }
 fun remapCompileOnly(ss: SourceSet) = if (ss.name == "main") "modCompileOnly" else "mod" + ss.name.replaceFirstChar { it.uppercase() } + "CompileOnly"
 extra["mapShapeLoader"] = "fabric"
+// Loom が mod 系の依存をタスクの実行より前に変換するので、同梱の jar は依存の解決時に取り出す（gradle/map-shapes.gradle.kts）
+extra["mapShapeEagerNested"] = true
 extra["mapShapeSetup"] = { ss: SourceSet ->
     loom.createRemapConfigurations(ss)
     loom.mods.getByName("mapscribble").sourceSet(ss)
