@@ -2,6 +2,15 @@
 
 English version of [CHANGELOG.md](CHANGELOG.md). The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The CurseForge changelog shows this file's section first, followed by the Japanese one.
 
+## [0.5.0] - 2026-11-25
+
+Added support for Minecraft 1.19.2 and 1.18.2 (Fabric and Forge).
+
+### Added
+
+- Jars for four new combinations: Minecraft 1.19.2 and 1.18.2 on Fabric and Forge (Java 17). MapScribble now supports 25 combinations
+- Map mods that work on these four combinations: JourneyMap (the 5 series; 5.8.4 or later on 1.18.2, 5.9.0beta2 or later on 1.19.2), Xaero's World Map (1.30.0 or later), Xaero's Minimap (24.6.1 or later) and FTB Chunks (1802.3.5-build.128 or later on 1.18.2, 1902.3.9-build.162 or later on 1.19.2). As on the other versions, any one of them is enough. Notes can also be shown on the JourneyMap and Xaero's Minimap minimaps (FTB Chunks' minimap is not supported)
+
 ## [0.4.0] - 2026-11-24
 
 Notes can now be kept separately for each backend server behind a proxy such as Velocity. Your existing notes are not removed.

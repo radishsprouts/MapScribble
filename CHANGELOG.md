@@ -2,6 +2,15 @@
 
 このファイルの書式は [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) に従います。
 
+## [0.5.0] - 2026-11-25
+
+Minecraft 1.19.2 と 1.18.2 に対応しました（Fabric と Forge）。
+
+### 追加
+
+- Minecraft 1.19.2 と 1.18.2 の Fabric・Forge の4つの組み合わせの jar（Java 17）。これで対応は25の組み合わせになった
+- この4つの組み合わせで使える地図 MOD は、JourneyMap（5 の形。1.18.2 は 5.8.4 以降、1.19.2 は 5.9.0beta2 以降）・Xaero's World Map（1.30.0 以降）・Xaero's Minimap（24.6.1 以降）・FTB Chunks（1.18.2 は 1802.3.5-build.128 以降、1.19.2 は 1902.3.9-build.162 以降）。ほかの版と同じく、いずれか1つが入っていれば動く。JourneyMap と Xaero's Minimap のミニマップにも出せる（FTB Chunks のミニマップは対応していない）
+
 ## [0.4.0] - 2026-11-24
 
 Velocity などのプロキシの配下で、サーバーごとにメモを分けられるようになりました。今までのメモは消えません。

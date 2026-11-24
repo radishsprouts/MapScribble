@@ -1,6 +1,6 @@
 # MapScribble
 
-JourneyMap・Xaero's World Map・FTB Chunks の全画面マップに、手書きでメモを描ける Fabric / Forge / NeoForge 対応のクライアント MOD です（Minecraft 1.20.1 / 1.20.6 / 1.21.1 / 1.21.4 / 1.21.11 / 26.1.2 / 26.2 / 26.3）。[English summary is at the bottom.](#english-summary)
+JourneyMap・Xaero's World Map・FTB Chunks の全画面マップに、手書きでメモを描ける Fabric / Forge / NeoForge 対応のクライアント MOD です（Minecraft 1.18.2 / 1.19.2 / 1.20.1 / 1.20.6 / 1.21.1 / 1.21.4 / 1.21.11 / 26.1.2 / 26.2 / 26.3）。[English summary is at the bottom.](#english-summary)
 
 主な機能は、**地図の区画を手書きで囲み、文字を付ける**ことです。ほかに、線を引く・文字だけを置くこともできます。メモは自分のクライアントにだけ保存され、ほかのプレイヤーとは共有されません。
 
@@ -21,13 +21,15 @@ JourneyMap・Xaero's World Map・FTB Chunks の全画面マップに、手書き
 
 ## 対応環境と必要な MOD
 
-- 対応する Minecraft とローダーの組み合わせは次の表のとおりです（全21構成）。Minecraft の版ごとに jar が別で、○の無い組み合わせの jar はありません
+- 対応する Minecraft とローダーの組み合わせは次の表のとおりです（全25構成。1.18.2 と 1.19.2 の Fabric・Forge は 0.5.0 から）。Minecraft の版ごとに jar が別で、○の無い組み合わせの jar はありません
 - Java は Minecraft の版で決まります（表の右端）
 - Fabric 版は Fabric Loader 0.15.0 以上が必要です（`fabric.mod.json` の宣言。Minecraft の版に対応した Fabric Loader を使ってください）
 - Forge 版・NeoForge 版の jar は、表にある Minecraft の版だけで読み込まれます（たとえば 1.21.11 用の jar は 1.21.11 でのみ読み込まれます）
 
 | Minecraft | Fabric | Forge | NeoForge | Java |
 |---|:-:|:-:|:-:|:-:|
+| 1.18.2 | ○ | ○ | - | 17 |
+| 1.19.2 | ○ | ○ | - | 17 |
 | 1.20.1 | ○ | ○ | - | 17 |
 | 1.20.6 | ○ | ○ | ○ | 21 |
 | 1.21.1 | ○ | - | ○ | 21 |
@@ -53,6 +55,8 @@ Fabric 版では Fabric API が必要です（これは必須の依存です）�
 
 | Minecraft | Fabric API | Forge | NeoForge | JourneyMap |
 |---|---|---|---|---|
+| 1.18.2 | 0.77.0+1.18.2 | 40.3.0 | - | 5.9.8 |
+| 1.19.2 | 0.77.0+1.19.2 | 43.5.0 | - | 5.9.8 |
 | 1.20.1 | 0.92.12+1.20.1 | 47.4.28 | - | 6.0.7 |
 | 1.20.6 | 0.100.8+1.20.6 | 50.2.14 | 20.6.144 | 5.10.0 |
 | 1.21.1 | 0.116.17+1.21.1 | - | 21.1.264 | 6.0.9 |
@@ -254,7 +258,7 @@ Velocity などのプロキシでは、同じアドレスのまま、中のサ�
 
 ## 開発（ビルド）
 
-Gradle を動かす JDK は 25 です。各構成のコンパイルと実行に使う JDK（Minecraft 1.20.1 は 17、1.20.6 と 1.21.x は 21、26.x は 25）は、無ければ Gradle の toolchain が自動で取得します。複数の Minecraft 版・ローダーを1つのソースからビルドするために [Stonecutter](https://stonecutter.kikugie.dev/) を使っています。開発機は Windows なので、コマンドは PowerShell の形を主に書きます。
+Gradle を動かす JDK は 25 です。各構成のコンパイルと実行に使う JDK（Minecraft 1.18.2〜1.20.1 は 17、1.20.6 と 1.21.x は 21、26.x は 25）は、無ければ Gradle の toolchain が自動で取得します。複数の Minecraft 版・ローダーを1つのソースからビルドするために [Stonecutter](https://stonecutter.kikugie.dev/) を使っています。開発機は Windows なので、コマンドは PowerShell の形を主に書きます。
 
 構成の一覧は `settings.gradle.kts` に、構成ごとの依存の版は `versions/<構成>/gradle.properties` にあります（`fabric_api_version` / `neoforge_version` / `forge_version` / `jm_api_version`、開発用クライアントへ入れる JourneyMap 本体の `jm_version`、Forge・NeoForge の `mods.toml` へ差し込む Minecraft の対応範囲 `mc_version_range`）。`versions/` の下はビルド結果と実行ディレクトリだけを git から除外し、この `gradle.properties` は git で管理します（無いとビルドが構成の版を解決できません）。依存を上げる時はこのファイルを直します。
 
@@ -262,30 +266,34 @@ Gradle を動かす JDK は 25 です。各構成のコンパイルと実行に�
 .\gradlew.bat buildAndCollect
 ```
 
-21構成（上の「対応環境と必要な MOD」の表のとおり。Fabric 8・Forge 6・NeoForge 7）の jar が、すべて `build/libs/<MOD版>/` に集まります。jar 名は `mapscribble-<MOD版>+<Minecraft版>-<ローダー>.jar` なので、同じ Minecraft 版のローダー違いの jar が上書きし合うことはありません。
+25構成（上の「対応環境と必要な MOD」の表のとおり。Fabric 10・Forge 8・NeoForge 7）の jar が、すべて `build/libs/<MOD版>/` に集まります。jar 名は `mapscribble-<MOD版>+<Minecraft版>-<ローダー>.jar` なので、同じ Minecraft 版のローダー違いの jar が上書きし合うことはありません。
 
 ```
-build/libs/0.4.0/mapscribble-0.4.0+1.20.1-fabric.jar
-build/libs/0.4.0/mapscribble-0.4.0+1.20.1-forge.jar
-build/libs/0.4.0/mapscribble-0.4.0+1.20.6-fabric.jar
-build/libs/0.4.0/mapscribble-0.4.0+1.20.6-forge.jar
-build/libs/0.4.0/mapscribble-0.4.0+1.20.6-neoforge.jar
-build/libs/0.4.0/mapscribble-0.4.0+1.21.1-fabric.jar
-build/libs/0.4.0/mapscribble-0.4.0+1.21.1-neoforge.jar
-build/libs/0.4.0/mapscribble-0.4.0+1.21.4-fabric.jar
-build/libs/0.4.0/mapscribble-0.4.0+1.21.4-neoforge.jar
-build/libs/0.4.0/mapscribble-0.4.0+1.21.11-fabric.jar
-build/libs/0.4.0/mapscribble-0.4.0+1.21.11-forge.jar
-build/libs/0.4.0/mapscribble-0.4.0+1.21.11-neoforge.jar
-build/libs/0.4.0/mapscribble-0.4.0+26.1.2-fabric.jar
-build/libs/0.4.0/mapscribble-0.4.0+26.1.2-forge.jar
-build/libs/0.4.0/mapscribble-0.4.0+26.1.2-neoforge.jar
-build/libs/0.4.0/mapscribble-0.4.0+26.2-fabric.jar
-build/libs/0.4.0/mapscribble-0.4.0+26.2-forge.jar
-build/libs/0.4.0/mapscribble-0.4.0+26.2-neoforge.jar
-build/libs/0.4.0/mapscribble-0.4.0+26.3-fabric.jar
-build/libs/0.4.0/mapscribble-0.4.0+26.3-forge.jar
-build/libs/0.4.0/mapscribble-0.4.0+26.3-neoforge.jar
+build/libs/0.5.0/mapscribble-0.5.0+1.18.2-fabric.jar
+build/libs/0.5.0/mapscribble-0.5.0+1.18.2-forge.jar
+build/libs/0.5.0/mapscribble-0.5.0+1.19.2-fabric.jar
+build/libs/0.5.0/mapscribble-0.5.0+1.19.2-forge.jar
+build/libs/0.5.0/mapscribble-0.5.0+1.20.1-fabric.jar
+build/libs/0.5.0/mapscribble-0.5.0+1.20.1-forge.jar
+build/libs/0.5.0/mapscribble-0.5.0+1.20.6-fabric.jar
+build/libs/0.5.0/mapscribble-0.5.0+1.20.6-forge.jar
+build/libs/0.5.0/mapscribble-0.5.0+1.20.6-neoforge.jar
+build/libs/0.5.0/mapscribble-0.5.0+1.21.1-fabric.jar
+build/libs/0.5.0/mapscribble-0.5.0+1.21.1-neoforge.jar
+build/libs/0.5.0/mapscribble-0.5.0+1.21.4-fabric.jar
+build/libs/0.5.0/mapscribble-0.5.0+1.21.4-neoforge.jar
+build/libs/0.5.0/mapscribble-0.5.0+1.21.11-fabric.jar
+build/libs/0.5.0/mapscribble-0.5.0+1.21.11-forge.jar
+build/libs/0.5.0/mapscribble-0.5.0+1.21.11-neoforge.jar
+build/libs/0.5.0/mapscribble-0.5.0+26.1.2-fabric.jar
+build/libs/0.5.0/mapscribble-0.5.0+26.1.2-forge.jar
+build/libs/0.5.0/mapscribble-0.5.0+26.1.2-neoforge.jar
+build/libs/0.5.0/mapscribble-0.5.0+26.2-fabric.jar
+build/libs/0.5.0/mapscribble-0.5.0+26.2-forge.jar
+build/libs/0.5.0/mapscribble-0.5.0+26.2-neoforge.jar
+build/libs/0.5.0/mapscribble-0.5.0+26.3-fabric.jar
+build/libs/0.5.0/mapscribble-0.5.0+26.3-forge.jar
+build/libs/0.5.0/mapscribble-0.5.0+26.3-neoforge.jar
 ```
 
 単体テスト（JUnit）は次のとおりです。
@@ -324,8 +332,8 @@ Linux（CI を含む）で実行する場合は次のとおりです。
 
 `.github/workflows/` に3本あります。
 
-- `build.yml`: push・プルリクエスト・手動で、21構成のビルドと単体テスト、jar に JourneyMap API のクラスが混ざっていないことの検査、Fabric 版 26.1.2 / 26.2 / 26.3 の client gametest を実行します
-- `release.yml`: `v*` のタグ（または手動実行）で GitHub Release を最新のリリースとして公開し（下書き・プレリリースにはしません）、21個の jar を添付します
+- `build.yml`: push・プルリクエスト・手動で、25構成のビルドと単体テスト、jar に JourneyMap API のクラスが混ざっていないことの検査、Fabric 版 26.1.2 / 26.2 / 26.3 の client gametest を実行します
+- `release.yml`: `v*` のタグ（または手動実行）で GitHub Release を最新のリリースとして公開し（下書き・プレリリースにはしません）、25個の jar を添付します
 - `curseforge.yml`: リリースから呼ばれる、CurseForge へのアップロード用の定義です。必要な設定が無ければ何もせずに終わります
 
 ## ライセンス
@@ -336,7 +344,7 @@ MIT（[LICENSE](LICENSE)）。JourneyMap の API は MapScribble の jar に同�
 
 MapScribble lets you draw handwritten notes on the fullscreen map of JourneyMap, Xaero's World Map or FTB Chunks: outline an area by hand and attach text to it (the main feature), draw lines, or place text. Notes are stored only on your own client, under `<.minecraft>/mapscribble/saves/<world folder>/` in singleplayer and `<.minecraft>/mapscribble/servers/<server address>/` in multiplayer, one file per dimension.
 
-- Minecraft 1.20.1 / 1.20.6 / 1.21.1 / 1.21.4 / 1.21.11 / 26.1.2 / 26.2 / 26.3 on Fabric, Forge and NeoForge (21 combinations; see the support table above), Java 17 / 21 / 25 depending on the Minecraft version. Fabric builds need Fabric API. No map mod is declared as a hard dependency: any one of JourneyMap, Xaero's World Map or FTB Chunks is enough (client side only; nothing to install on the server).
+- Minecraft 1.18.2 / 1.19.2 / 1.20.1 / 1.20.6 / 1.21.1 / 1.21.4 / 1.21.11 / 26.1.2 / 26.2 / 26.3 on Fabric, Forge and NeoForge (25 combinations; 1.18.2 and 1.19.2 on Fabric and Forge are new in 0.5.0; see the support table above), Java 17 / 21 / 25 depending on the Minecraft version. Fabric builds need Fabric API. No map mod is declared as a hard dependency: any one of JourneyMap, Xaero's World Map or FTB Chunks is enough (client side only; nothing to install on the server).
 - Minimaps: JourneyMap (as JourneyMap overlays) and Xaero's Minimap (drawn by MapScribble inside the minimap frame) are supported. FTB Chunks' minimap is not. The 1.20.6 builds do not use the JourneyMap API (no 2.0 distribution for that version), so they draw on the JourneyMap fullscreen map by reflection and do not show notes on the JourneyMap minimap.
 - Turn on scribble mode with the pencil button: in the right column of the fullscreen map with JourneyMap's official plugin, or at the top right of the screen with Xaero's World Map and FTB Chunks. Tool keys are 1 to 5 (outline, line, text, eraser, edit), and Ctrl+Z / Ctrl+Y undo and redo. The mode-toggle key is unassigned by default (Controls, category MapScribble).
 - The pencil button that MapScribble draws itself (Xaero's World Map, FTB Chunks, JourneyMap without its official plugin) can be moved: drag it with the left button, or Shift+click it and click again to place it; right-click resets it, and Esc cancels a move. Releasing the button without moving still toggles scribble mode. The position is remembered per map mod as a distance from the nearest screen edge. The buttons in JourneyMap's right column cannot be moved.
@@ -345,4 +353,4 @@ MapScribble lets you draw handwritten notes on the fullscreen map of JourneyMap,
 - Notes are separated by the address you connected to, not by the map mod's own per-server folders. Since 0.4.0, on a proxy network (Velocity and the like), when the world seed hash of the same dimension changes within one connection, that address is split automatically: each backend server gets its own notebook (a folder `nb-…` under the address folder, recorded in `notebooks.json`). Ordinary servers and singleplayer behave as before. You can turn the split on or off, switch notebooks (with the list focused, Up / Down moves the cursor and Enter switches), create new ones and rename them on the Notebooks screen (menu button, "Notebooks…"). No notebook is ever deleted.
 - Your existing notes are not removed: notes saved before the split stay in the address folder and show up on every server there, and you can still edit them. On the Notebooks screen you can move them into the notebook in use ("Move all here (N)…", which moves only the pre-split notes of the current dimension, or "Move visible"); a `.before-split.bak` copy of the original file is kept the first time, and the move can be undone. If you go back to 0.3.0, the notes in the address folder are still shown; notes that live in notebooks are not visible in older versions (the files stay on disk).
 - Notes drawn in 0.1.0 (saved inside JourneyMap's data folder) are now imported when you first open the matching save location. If one address had two or more 0.1.0 folders, each is imported as its own notebook.
-- Build: `./gradlew buildAndCollect` produces one jar per Minecraft version and loader (21 configurations) in `build/libs/<mod version>/`. License: MIT.
+- Build: `./gradlew buildAndCollect` produces one jar per Minecraft version and loader (25 configurations) in `build/libs/<mod version>/`. License: MIT.
