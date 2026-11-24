@@ -47,7 +47,7 @@ JourneyMap・Xaero's World Map・FTB Chunks の全画面マップに、手書き
 | Xaero's World Map / Xaero's Minimap | ○ | ○ |
 | FTB Chunks | ○ | - |
 
-- JourneyMap は、公式のプラグイン API（JourneyMap API 2.0 系）経由で連携します。ミニマップへは JourneyMap のオーバーレイとして出します。この API の配布が無い Minecraft 1.20.6 向けの jar（JourneyMap 5.10 系）だけは例外で、全画面マップにはリフレクションで描きますが、**JourneyMap のミニマップには出しません**
+- JourneyMap は、公式のプラグイン API（JourneyMap API 2.0 系）経由で連携します。ミニマップへは JourneyMap のオーバーレイとして出します。この API の配布が無い Minecraft 1.20.6 向けの jar（JourneyMap 5.10 系）だけは例外で、全画面マップには JourneyMap 本体のクラスを直接呼んで描きますが、**JourneyMap のミニマップには出しません**
 - Xaero は、全画面マップ（Xaero's World Map）とミニマップ（Xaero's Minimap）の両方に描けます。ミニマップへは MapScribble が自前で描きます
 - FTB Chunks は全画面マップだけです。**FTB Chunks のミニマップには対応していません**。FTB Library 26.1 以降の新しいパッケージ構成と、それより前の構成の両方に対応しています
 
@@ -70,7 +70,7 @@ Forge・NeoForge の列は、その構成のビルドに使う Forge・NeoForge 
 
 - **クライアントだけに入れる MOD です。サーバー側の導入は要りません**（Velocity 配下のサーバーでも同じです）
 - JourneyMap の API は MapScribble の jar に同梱していません。JourneyMap 本体が入っていれば動きます
-- Xaero's World Map / Xaero's Minimap / FTB Chunks との連携はリフレクションで行うので、これらの MOD のクラスも同梱していません。入っていない地図 MOD の分は、何も読み込まずに黙って無効になります
+- Xaero's World Map / Xaero's Minimap / FTB Chunks との連携は、これらの MOD のクラスをコンパイルの時だけ参照して直接呼ぶ形で行い、これらの MOD のクラスも同梱していません。入っていない地図 MOD の分は、何も読み込まずに黙って無効になります
 
 ## 使い方
 
@@ -345,7 +345,7 @@ MIT（[LICENSE](LICENSE)）。JourneyMap の API は MapScribble の jar に同�
 MapScribble lets you draw handwritten notes on the fullscreen map of JourneyMap, Xaero's World Map or FTB Chunks: outline an area by hand and attach text to it (the main feature), draw lines, or place text. Notes are stored only on your own client, under `<.minecraft>/mapscribble/saves/<world folder>/` in singleplayer and `<.minecraft>/mapscribble/servers/<server address>/` in multiplayer, one file per dimension.
 
 - Minecraft 1.18.2 / 1.19.2 / 1.20.1 / 1.20.6 / 1.21.1 / 1.21.4 / 1.21.11 / 26.1.2 / 26.2 / 26.3 on Fabric, Forge and NeoForge (25 combinations; 1.18.2 and 1.19.2 on Fabric and Forge are new in 0.5.0; see the support table above), Java 17 / 21 / 25 depending on the Minecraft version. Fabric builds need Fabric API. No map mod is declared as a hard dependency: any one of JourneyMap, Xaero's World Map or FTB Chunks is enough (client side only; nothing to install on the server).
-- Minimaps: JourneyMap (as JourneyMap overlays) and Xaero's Minimap (drawn by MapScribble inside the minimap frame) are supported. FTB Chunks' minimap is not. The 1.20.6 builds do not use the JourneyMap API (no 2.0 distribution for that version), so they draw on the JourneyMap fullscreen map by reflection and do not show notes on the JourneyMap minimap.
+- Minimaps: JourneyMap (as JourneyMap overlays) and Xaero's Minimap (drawn by MapScribble inside the minimap frame) are supported. FTB Chunks' minimap is not. The 1.20.6 builds do not use the JourneyMap API (no 2.0 distribution for that version), so they draw on the JourneyMap fullscreen map by calling JourneyMap's own classes directly and do not show notes on the JourneyMap minimap.
 - Turn on scribble mode with the pencil button: in the right column of the fullscreen map with JourneyMap's official plugin, or at the top right of the screen with Xaero's World Map and FTB Chunks. Tool keys are 1 to 5 (outline, line, text, eraser, edit), and Ctrl+Z / Ctrl+Y undo and redo. The mode-toggle key is unassigned by default (Controls, category MapScribble).
 - The pencil button that MapScribble draws itself (Xaero's World Map, FTB Chunks, JourneyMap without its official plugin) can be moved: drag it with the left button, or Shift+click it and click again to place it; right-click resets it, and Esc cancels a move. Releasing the button without moving still toggles scribble mode. The position is remembered per map mod as a distance from the nearest screen edge. The buttons in JourneyMap's right column cannot be moved.
 - The tool band can be dragged anywhere on the screen by its empty area, and remembers where you put it. The top row holds the five tools, undo / redo, a text-only visibility toggle, an overall visibility toggle, the menu button and the exit button. The bottom row changes with the selected tool (line width, fill opacity for outlines, text size, and ten colors). Note text can be up to 1000 characters. A hint line below the band shows what the selected tool does and short notices; it sits above the band when the band is near the bottom edge of the screen. UI texts are available in 10 languages.
