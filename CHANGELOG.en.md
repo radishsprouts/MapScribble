@@ -2,7 +2,7 @@
 
 English version of [CHANGELOG.md](CHANGELOG.md). The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The CurseForge changelog shows this file's section first, followed by the Japanese one.
 
-## [0.6.0] - 2026-12-22
+## [0.6.0] - 2026-12-23
 
 You can now share handwritten notes with other players using short share codes.
 

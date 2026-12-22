@@ -291,7 +291,7 @@ CurseForge のコメントか GitHub の Issue で知らせてください。だ
 **共有を使わない時**
 `config/mapscribble-ui.json` の `shareEnabled` を `false` にすると、共有の通信をしなくなります。`shareEndpoint` で送り先を別のサーバーに変えた場合、ここに書いた扱いは当てはまりません。変えた先の運営者に確かめてください。
 
-最終更新: 2026-12-22
+最終更新: 2026-12-23
 
 ## その他の既知の制限
 
@@ -433,4 +433,4 @@ Leave a comment on CurseForge or open an issue on GitHub. These are public, so p
 **Turning sharing off**
 Set `shareEnabled` to `false` in `config/mapscribble-ui.json` to stop all sharing connections. If you change `shareEndpoint` to another server, this section does not apply; check with whoever runs that server.
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
