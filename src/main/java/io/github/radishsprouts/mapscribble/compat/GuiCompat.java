@@ -117,7 +117,28 @@ public final class GuiCompat {
     }
     *///?}
 
+    /**
+     * ここから先の描画を、今までに描いたものの上に重ねる。画面やメニューを、別の画面の上に描く前に呼ぶ。
+     * 1.21.4 以前は、影付きの文字などが少し手前の奥行きに描かれ、後から描く塗り（奥行き 0）が
+     * その形だけ抜けて後ろが透ける。残っている奥行きを消して、後から描いたものを必ず上にする。
+     * 1.21.11 以降は描いた順に重なるので何もしない。
+     */
     public static void nextLayer(Gfx g) {
+        //? if >=1.21.4 <1.21.11 {
+        /*g.raw().flush();
+        com.mojang.blaze3d.systems.RenderSystem.depthMask(true);
+        com.mojang.blaze3d.systems.RenderSystem.clearDepth(1.0);
+        com.mojang.blaze3d.systems.RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT);
+        *///?} elif >=1.20 <1.21.4 {
+        /*g.raw().flush();
+        com.mojang.blaze3d.systems.RenderSystem.depthMask(true);
+        com.mojang.blaze3d.systems.RenderSystem.clearDepth(1.0);
+        com.mojang.blaze3d.systems.RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+        *///?} elif <1.20 {
+        /*com.mojang.blaze3d.systems.RenderSystem.depthMask(true);
+        com.mojang.blaze3d.systems.RenderSystem.clearDepth(1.0);
+        com.mojang.blaze3d.systems.RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+        *///?}
     }
 
     /**
