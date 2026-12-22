@@ -155,7 +155,7 @@ public final class ShareCoordinator {
         this.backgroundExportListener = listener;
     }
 
-    /** 台帳の更新通知（書き出し・削除の完了）を受ける口を足す。 */
+    /** 台帳の更新と、書き出しの終わり（失敗を含む）の通知を受ける口を足す。 */
     public void addLedgerListener(Runnable listener) {
         if (listener != null) {
             ledgerListeners.add(listener);
@@ -247,23 +247,23 @@ public final class ShareCoordinator {
         // 台帳が壊れている間は、同意の「いつでも消せます」を守れないので送信前に止める
         supplyIo(ledger::read).whenComplete((readResult, ioErr) -> {
             if (ioErr != null || readResult == null || !readResult.status().canWrite()) {
-                exportInFlight.set(false);
+                finishExport();
                 if (ioErr != null) {
                     LOGGER.warn("MapScribble: 共有コードの台帳確認に失敗した（{}）", ioErr.getClass().getSimpleName());
                 }
-                deliver(scope, onDone, ShareResult.error(ShareFailure.LEDGER_BROKEN, "ledger_broken"));
+                deliverExportResult(scope, onDone, ShareResult.error(ShareFailure.LEDGER_BROKEN, "ledger_broken"));
                 return;
             }
             client.create(exportEndpoint, payloadJson).whenComplete((res, err) -> {
                 if (err != null) {
                     String name = err.getClass().getSimpleName();
                     LOGGER.warn("MapScribble: 共有書き出しに失敗した（{}）", name);
-                    exportInFlight.set(false);
+                    finishExport();
                     deliverExportResult(scope, onDone, ShareResult.error(ShareFailure.NETWORK, name));
                     return;
                 }
                 if (!res.ok()) {
-                    exportInFlight.set(false);
+                    finishExport();
                     deliverExportResult(scope, onDone, res.propagateFailure());
                     return;
                 }
@@ -281,8 +281,7 @@ public final class ShareCoordinator {
                                     saveErr.getClass().getSimpleName());
                         }
                     }
-                    exportInFlight.set(false);
-                    notifyLedgerListeners();
+                    finishExport();
                     deliverExportResult(scope, onDone, ShareResult.success(new ExportOutcome(entry, recorded)));
                 });
             });
@@ -489,6 +488,12 @@ public final class ShareCoordinator {
     private ShareSettings currentSettings() {
         ShareSettings settings = settingsSupplier.get();
         return settings == null ? ShareSettings.defaults() : settings;
+    }
+
+    /** 書き出しの終わり（成功・失敗とも）。開き直した画面が送信中のまま残らないよう、必ず知らせる。 */
+    private void finishExport() {
+        exportInFlight.set(false);
+        notifyLedgerListeners();
     }
 
     private void notifyLedgerListeners() {

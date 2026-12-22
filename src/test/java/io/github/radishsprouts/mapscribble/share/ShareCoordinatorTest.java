@@ -446,4 +446,25 @@ class ShareCoordinatorTest {
         assertFalse(deleteCallback.get());
         assertTrue(ledger.list().isEmpty());
     }
+
+    @Test
+    void 閉じた後に書き出しが失敗しても進行中が解けて通知が届く() {
+        CompletableFuture<Void> gate = new CompletableFuture<>();
+        server.createContext("/v1/shares", ex -> {
+            gate.join();
+            send(ex, 503, "{\"error\":\"unavailable\"}");
+        });
+        CompletableFuture<Boolean> inFlightAtNotice = new CompletableFuture<>();
+        coordinator.addLedgerListener(() -> inFlightAtNotice.complete(coordinator.isExportInFlight()));
+        coordinator.grantConsent();
+
+        ShareCoordinator.Scope scope = coordinator.newScope();
+        AtomicBoolean called = new AtomicBoolean();
+        coordinator.exportMemos(List.of(memo("a", 0, 0)), "minecraft:overworld", scope, r -> called.set(true));
+        assertTrue(coordinator.isExportInFlight());
+        scope.close();
+        gate.complete(null);
+        assertFalse(inFlightAtNotice.orTimeout(5, java.util.concurrent.TimeUnit.SECONDS).join());
+        assertFalse(called.get());
+    }
 }

@@ -118,6 +118,8 @@ public final class ShareScreen extends Screen {
     }
 
     private Role keptFocus = Role.NONE;
+    /** 前の画面で始めた書き出しの終わりを待っているか（この画面には結果が届かないので、通知で送信中を解く）。 */
+    private boolean inheritedExport;
 
     public ShareScreen(Screen parent, DrawingController controller, Rect visibleSnapshot,
             Supplier<String> notebookNameSupplier, Supplier<Boolean> loadingSupplier) {
@@ -140,6 +142,7 @@ public final class ShareScreen extends Screen {
         this.scope = coordinator.newScope();
         ShareSession.onOpeningNewScreen(this.scope, coordinator.rememberedImportCode());
         if (coordinator.isExportInFlight()) {
+            this.inheritedExport = true;
             this.uiState.setBusy(true, "export");
             this.uiState.setExportMessage(new ShareUiState.StatusMessage("mapscribble.share.waiting",
                     ShareUiState.MessageTone.PROGRESS));
@@ -240,6 +243,7 @@ public final class ShareScreen extends Screen {
         if (!ledgerListening) {
             ledgerListening = true;
             coordinator.addLedgerListener(ledgerListener);
+            releaseInheritedExport();
         }
         if (!ledgerLoaded) {
             ledgerLoaded = true;
@@ -279,7 +283,17 @@ public final class ShareScreen extends Screen {
 
     private void onLedgerUpdated() {
         if (!scopeClosed) {
+            releaseInheritedExport();
+            syncWidgets();
             reloadLedger();
+        }
+    }
+
+    private void releaseInheritedExport() {
+        if (inheritedExport && !coordinator.isExportInFlight()) {
+            inheritedExport = false;
+            uiState.setBusy(false, "");
+            uiState.setExportMessage(null);
         }
     }
 
