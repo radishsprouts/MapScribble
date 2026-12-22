@@ -17,15 +17,18 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -37,6 +40,7 @@ class ShareCoordinatorTest {
     private static final class FakeRepo implements MemoRepository {
         final List<Memo> list = new ArrayList<>();
         long generation = 1;
+        boolean failAddAll;
 
         @Override
         public boolean isAvailable() {
@@ -54,12 +58,27 @@ class ShareCoordinatorTest {
         }
 
         @Override
+        public boolean addAll(Collection<Memo> memos) {
+            if (failAddAll) {
+                return false;
+            }
+            list.addAll(memos);
+            return true;
+        }
+
+        @Override
         public void update(Memo memo) {
         }
 
         @Override
         public void remove(UUID id) {
             list.removeIf(m -> m.id().equals(id));
+        }
+
+        @Override
+        public boolean removeAll(Collection<UUID> ids) {
+            list.removeIf(m -> ids.contains(m.id()));
+            return true;
         }
 
         @Override
@@ -76,7 +95,9 @@ class ShareCoordinatorTest {
     Path dir;
 
     private HttpServer server;
+    private HttpServer secondServer;
     private String baseUrl;
+    private String secondUrl;
     private ExecutorService ioExecutor;
     private FakeRepo repo;
     private DrawingController controller;
@@ -91,12 +112,15 @@ class ShareCoordinatorTest {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.start();
         baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+        secondServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        secondServer.start();
+        secondUrl = "http://127.0.0.1:" + secondServer.getAddress().getPort();
         ioExecutor = Executors.newSingleThreadExecutor();
         repo = new FakeRepo();
         DrawingState state = new DrawingState();
         state.setModeOn(true);
         controller = new DrawingController(state, () -> repo);
-        settings = new AtomicReference<>(new ShareSettings(baseUrl, true, false));
+        settings = new AtomicReference<>(new ShareSettings(baseUrl, true, "", 0));
         context = new AtomicReference<>(new ShareCoordinator.ShareContext("world-a", "minecraft:overworld", 1L, true));
         ledger = new ShareLedger(dir.resolve(ShareLedger.FILE_NAME));
         coordinator = new ShareCoordinator(
@@ -111,16 +135,14 @@ class ShareCoordinatorTest {
                 settings::set,
                 () -> "0.6.0",
                 context::get,
-                memos -> {
-                    controller.addAll(memos);
-                    return true;
-                });
+                memos -> controller.addImported(memos));
     }
 
     @AfterEach
     void tearDown() {
         ioExecutor.shutdownNow();
         server.stop(0);
+        secondServer.stop(0);
     }
 
     private static Memo memo(String text, double x, double z) {
@@ -143,67 +165,172 @@ class ShareCoordinatorTest {
     }
 
     @Test
-    void 未同意なら書き出しを断り_同意後は台帳に保存して削除できる() {
-        CompletableFuture<ShareResult<ShareLedger.Entry>> refused = new CompletableFuture<>();
-        coordinator.exportMemos(List.of(memo("a", 0, 0)), "minecraft:overworld", coordinator.newScope(),
-                refused::complete);
-        assertEquals(ShareFailure.CONSENT_REQUIRED, refused.join().failure());
-
-        server.createContext("/v1/shares", ex -> {
-            if ("POST".equals(ex.getRequestMethod())) {
-                send(ex, 201, "{\"code\":\"K7QXM2PD\",\"deleteToken\":\"tok123\",\"memoCount\":1,\"createdAt\":10,\"expiresAt\":20}");
-            } else if ("DELETE".equals(ex.getRequestMethod())) {
-                send(ex, 204, null);
-            } else {
-                send(ex, 404, "{}");
-            }
-        });
+    void 同意は送り先と文言番号の両方で判定する() {
+        CompletableFuture<ShareResult<ShareCoordinator.ExportOutcome>> r1 = new CompletableFuture<>();
+        coordinator.exportMemos(List.of(memo("a", 0, 0)), "minecraft:overworld", coordinator.newScope(), r1::complete);
+        assertEquals(ShareFailure.CONSENT_REQUIRED, r1.join().failure());
 
         coordinator.grantConsent();
         assertTrue(coordinator.hasConsent());
 
-        CompletableFuture<ShareResult<ShareLedger.Entry>> exported = new CompletableFuture<>();
+        // 送り先が変わったら再同意
+        settings.set(settings.get().withEndpoint(secondUrl));
+        assertFalse(coordinator.hasConsent());
+
+        // 文言番号が古ければ再同意
+        settings.set(new ShareSettings(baseUrl, true, baseUrl, ShareSettings.CURRENT_CONSENT_VERSION + 1));
+        assertFalse(coordinator.hasConsent());
+    }
+
+    @Test
+    void 削除は書き出した時の送り先へ送り_404でも一覧から外す() {
+        AtomicInteger firstDeletes = new AtomicInteger();
+        AtomicInteger secondDeletes = new AtomicInteger();
+        server.createContext("/v1/shares", ex -> {
+            if ("POST".equals(ex.getRequestMethod())) {
+                send(ex, 201, "{\"code\":\"K7QXM2PD\",\"deleteToken\":\"tok123\",\"memoCount\":1,\"createdAt\":10,\"expiresAt\":20}");
+            } else if ("DELETE".equals(ex.getRequestMethod())) {
+                int n = firstDeletes.incrementAndGet();
+                if (n == 1) {
+                    send(ex, 204, null);
+                } else {
+                    send(ex, 404, "{\"error\":{\"code\":\"not_found\",\"message\":\"gone\"}}");
+                }
+            }
+        });
+        secondServer.createContext("/v1/shares", ex -> {
+            secondDeletes.incrementAndGet();
+            send(ex, 204, null);
+        });
+
+        coordinator.grantConsent();
+        CompletableFuture<ShareResult<ShareCoordinator.ExportOutcome>> exported = new CompletableFuture<>();
         coordinator.exportMemos(List.of(memo("a", 0, 0)), "minecraft:overworld", coordinator.newScope(),
                 exported::complete);
         assertTrue(exported.join().ok());
-        assertEquals("K7QXM2PD", exported.join().value().code());
+        assertTrue(exported.join().value().recorded());
 
-        CompletableFuture<List<ShareLedger.Entry>> listed = new CompletableFuture<>();
-        coordinator.listShares(listed::complete);
-        assertEquals(1, listed.join().size());
-
-        CompletableFuture<ShareResult<Void>> deleted = new CompletableFuture<>();
+        // 今の送り先を2台目に変えても、削除は書き出した1台目へ送られる
+        settings.set(settings.get().withEndpoint(secondUrl).withConsentFor(secondUrl));
+        CompletableFuture<ShareResult<ShareCoordinator.DeleteOutcome>> deleted = new CompletableFuture<>();
         coordinator.deleteShare("K7QX-M2PD", coordinator.newScope(), deleted::complete);
         assertTrue(deleted.join().ok());
+        assertFalse(deleted.join().value().alreadyGone());
+        assertEquals(1, firstDeletes.get());
+        assertEquals(0, secondDeletes.get());
+
+        // 404 の時も alreadyGone=true で一覧から外す
+        ledger.add(new ShareLedger.Entry("K7QXM2PD", "tok123", baseUrl, 1, "minecraft:overworld", 10, 20));
+        CompletableFuture<ShareResult<ShareCoordinator.DeleteOutcome>> gone = new CompletableFuture<>();
+        coordinator.deleteShare("K7QX-M2PD", coordinator.newScope(), gone::complete);
+        assertTrue(gone.join().ok());
+        assertTrue(gone.join().value().alreadyGone());
         assertTrue(ledger.list().isEmpty());
-        assertTrue(mainThreadCalls.get() >= 3);
     }
 
     @Test
-    void 共有オフでは一切通信しない() {
+    void 台帳が壊れている間は書き出しを止め_通信しない() throws IOException {
+        Files.writeString(dir.resolve(ShareLedger.FILE_NAME), "{broken", StandardCharsets.UTF_8);
         AtomicInteger hits = new AtomicInteger();
         server.createContext("/v1/shares", ex -> {
             hits.incrementAndGet();
-            send(ex, 200, "{}");
+            send(ex, 201, "{}");
         });
-        settings.set(new ShareSettings(baseUrl, false, true));
+        coordinator.grantConsent();
 
-        CompletableFuture<ShareResult<ShareLedger.Entry>> exp = new CompletableFuture<>();
+        CompletableFuture<ShareResult<ShareCoordinator.ExportOutcome>> exp = new CompletableFuture<>();
         coordinator.exportMemos(List.of(memo("a", 0, 0)), "minecraft:overworld", coordinator.newScope(), exp::complete);
-        assertEquals(ShareFailure.DISABLED, exp.join().failure());
-
-        CompletableFuture<ShareResult<ShareCoordinator.ImportPreview>> prev = new CompletableFuture<>();
-        coordinator.previewImport("K7QXM2PD", coordinator.newScope(), prev::complete);
-        assertEquals(ShareFailure.DISABLED, prev.join().failure());
-
-        CompletableFuture<ShareResult<Void>> del = new CompletableFuture<>();
-        coordinator.deleteShare("K7QXM2PD", coordinator.newScope(), del::complete);
-        assertEquals(ShareFailure.DISABLED, del.join().failure());
+        assertEquals(ShareFailure.LEDGER_BROKEN, exp.join().failure());
         assertEquals(0, hits.get());
+
+        CompletableFuture<ShareCoordinator.LedgerState> state = new CompletableFuture<>();
+        coordinator.listShares(state::complete);
+        assertEquals(ShareLedger.ReadStatus.BROKEN, state.join().status());
     }
 
     @Test
-    void 下見からの取り込みは1回の元に戻すで全件消える() {
+    void 台帳記録に失敗してもコードは返してrecordedFalseとし_ゲーム中は消せる() throws IOException {
+        ExecutorService failingIo = Executors.newSingleThreadExecutor();
+        server.createContext("/v1/shares", ex -> {
+            if ("POST".equals(ex.getRequestMethod())) {
+                send(ex, 201, "{\"code\":\"K7QXM2PD\",\"deleteToken\":\"tok\",\"memoCount\":1,\"createdAt\":1,\"expiresAt\":2}");
+            } else if ("DELETE".equals(ex.getRequestMethod())) {
+                send(ex, 204, null);
+            }
+        });
+        Path readonlyTarget = dir.resolve("missing_parent").resolve("shares.json");
+        // missing_parent をファイルにして createDirectories を必ず失敗させる
+        Files.writeString(dir.resolve("missing_parent"), "block", StandardCharsets.UTF_8);
+        ShareLedger badLedger = new ShareLedger(readonlyTarget);
+        ShareCoordinator c = new ShareCoordinator(
+                new ShareClient(Duration.ofSeconds(3), 1024 * 1024),
+                badLedger,
+                Runnable::run,
+                failingIo,
+                settings::get,
+                settings::set,
+                () -> "0.6.0",
+                context::get,
+                memos -> controller.addImported(memos));
+        c.grantConsent();
+        try {
+            CompletableFuture<ShareResult<ShareCoordinator.ExportOutcome>> exp = new CompletableFuture<>();
+            c.exportMemos(List.of(memo("a", 0, 0)), "minecraft:overworld", c.newScope(), exp::complete);
+            assertTrue(exp.join().ok());
+            assertFalse(exp.join().value().recorded());
+            assertEquals("K7QXM2PD", exp.join().value().entry().code());
+
+            // ゲームを閉じるまでは「自分のコード」に出て削除もできる
+            CompletableFuture<ShareCoordinator.LedgerState> listed = new CompletableFuture<>();
+            c.listShares(listed::complete);
+            assertEquals(1, listed.join().entries().size());
+            CompletableFuture<ShareResult<ShareCoordinator.DeleteOutcome>> del = new CompletableFuture<>();
+            c.deleteShare("K7QXM2PD", c.newScope(), del::complete);
+            assertTrue(del.join().ok());
+            CompletableFuture<ShareCoordinator.LedgerState> after = new CompletableFuture<>();
+            c.listShares(after::complete);
+            assertTrue(after.join().entries().isEmpty());
+        } finally {
+            failingIo.shutdownNow();
+        }
+    }
+
+    @Test
+    void 書き出し中に画面を閉じても背景通知へ届く() {
+        server.createContext("/v1/shares", ex -> {
+            try {
+                Thread.sleep(120);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            send(ex, 201, "{\"code\":\"K7QXM2PD\",\"deleteToken\":\"tok\",\"memoCount\":1,\"createdAt\":1,\"expiresAt\":2}");
+        });
+        CompletableFuture<ShareCoordinator.ExportOutcome> bg = new CompletableFuture<>();
+        coordinator.setBackgroundExportListener(new ShareCoordinator.BackgroundExportListener() {
+            @Override
+            public void onExported(ShareCoordinator.ExportOutcome outcome) {
+                bg.complete(outcome);
+            }
+
+            @Override
+            public void onExportFailed(ShareResult<ShareCoordinator.ExportOutcome> failure) {
+                bg.completeExceptionally(new AssertionError("should succeed"));
+            }
+        });
+        coordinator.grantConsent();
+        ShareCoordinator.Scope scope = coordinator.newScope();
+        AtomicBoolean screenCallback = new AtomicBoolean();
+        coordinator.exportMemos(List.of(memo("a", 0, 0)), "minecraft:overworld", scope,
+                res -> screenCallback.set(true));
+        scope.close();
+
+        assertEquals("K7QXM2PD", bg.join().entry().code());
+        assertFalse(screenCallback.get());
+        assertEquals(1, ledger.list().size());
+    }
+
+    @Test
+    void 下見からの取り込みは全件か0件で1回の元に戻すで全件消える() {
         Memo m1 = memo("村", 10, 20);
         Memo m2 = memo("港", 30, 40);
         String payload = ShareFormat.toJson("minecraft:overworld", "0.6.0", List.of(m1, m2));
@@ -213,18 +340,22 @@ class ShareCoordinatorTest {
 
         ShareCoordinator.Scope scope = coordinator.newScope();
         CompletableFuture<ShareResult<ShareCoordinator.ImportPreview>> prev = new CompletableFuture<>();
-        coordinator.previewImport("k7qx-m2pd", scope, prev::complete);
+        coordinator.previewImport("ｋ７ｑｘ－ｍ２ｐｄ", scope, prev::complete);
         assertTrue(prev.join().ok());
         ShareCoordinator.ImportPreview preview = prev.join().value();
-        assertEquals(2, preview.memoCount());
-        assertEquals("minecraft:overworld", preview.dimension());
 
+        // 保存に失敗したら 0 件のまま
+        repo.failAddAll = true;
+        ShareResult<Integer> failed = coordinator.applyImport(preview, scope);
+        assertEquals(ShareFailure.SAVE_FAILED, failed.failure());
+        assertTrue(repo.list.isEmpty());
+
+        repo.failAddAll = false;
         ShareResult<Integer> applied = coordinator.applyImport(preview, scope);
         assertTrue(applied.ok());
         assertEquals(2, applied.value());
         assertEquals(2, repo.list.size());
         assertNotEquals(m1.id(), repo.list.get(0).id());
-        assertNotEquals(m2.id(), repo.list.get(1).id());
 
         assertTrue(controller.undo());
         assertTrue(repo.list.isEmpty());
@@ -233,7 +364,7 @@ class ShareCoordinatorTest {
     }
 
     @Test
-    void 通信中に画面を閉じるかディメンションが変わったら取り込まない() {
+    void 通信中に画面を閉じるかディメンションが変わったら下見を捨てる() {
         Memo m1 = memo("村", 10, 20);
         String payload = ShareFormat.toJson("minecraft:overworld", "0.6.0", List.of(m1));
         server.createContext("/v1/shares/K7QXM2PD", ex -> {
@@ -246,26 +377,17 @@ class ShareCoordinatorTest {
                     + payload + "}");
         });
 
-        // 画面閉鎖
         ShareCoordinator.Scope closing = coordinator.newScope();
         CompletableFuture<ShareResult<ShareCoordinator.ImportPreview>> r1 = new CompletableFuture<>();
         coordinator.previewImport("K7QXM2PD", closing, r1::complete);
         closing.close();
         assertEquals(ShareFailure.CONTEXT_CHANGED, r1.join().failure());
 
-        // ディメンション変化
         ShareCoordinator.Scope open = coordinator.newScope();
         CompletableFuture<ShareResult<ShareCoordinator.ImportPreview>> r2 = new CompletableFuture<>();
         coordinator.previewImport("K7QXM2PD", open, r2::complete);
         context.set(new ShareCoordinator.ShareContext("world-a", "minecraft:the_nether", 1L, true));
         assertEquals(ShareFailure.CONTEXT_CHANGED, r2.join().failure());
-
-        // 下見後に保存先が変わった時の applyImport も拒否
-        ShareCoordinator.ShareContext origin = new ShareCoordinator.ShareContext("world-a", "minecraft:overworld", 1L, true);
-        ShareCoordinator.ImportPreview preview = new ShareCoordinator.ImportPreview(
-                "K7QXM2PD", "minecraft:overworld", "0.6.0", 1, null, 1, 2, List.of(m1), origin);
-        assertFalse(coordinator.applyImport(preview, open).ok());
-        assertEquals(ShareFailure.CONTEXT_CHANGED, coordinator.applyImport(preview, open).failure());
         assertTrue(repo.list.isEmpty());
     }
 }

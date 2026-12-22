@@ -27,6 +27,8 @@ public final class DrawingController {
     static final String DEFAULT_TEXT_MEMO = "メモ";
 
     public static final String NOTICE_UNDONE = "mapscribble.msg.undone";
+    /** 共有の取り込みを取り消した時のお知らせ（設計書 6.5）。 */
+    public static final String NOTICE_SHARE_IMPORT_UNDONE = "mapscribble.msg.share_import_undone";
     /** 移す操作を取り消した時のお知らせ（画面の「元に戻す」と同じキー）。 */
     public static final String NOTICE_MOVE_UNDONE = "mapscribble.msg.move_undone";
     public static final String NOTICE_REDONE = "mapscribble.msg.redone";
@@ -47,7 +49,7 @@ public final class DrawingController {
     }
 
     /** 複数件の追加を 1 回の元に戻す・やり直しにまとめる操作。 */
-    record AddBatch(UndoHistory.BatchAdd<Memo> batch) implements HistoryEntry {
+    record AddBatch(UndoHistory.BatchAdd<Memo> batch, boolean shareImport) implements HistoryEntry {
     }
 
     /** 分ける前のメモを移した操作。元に戻すと逆向きに移す。 */
@@ -120,23 +122,44 @@ public final class DrawingController {
     }
 
     /**
-     * 複数件のメモを追加し、1 つの「元に戻す」操作として履歴に積む。
-     * 空の一覧なら何もしない。取り消すと全件が消え、やり直すと全件が戻る。
+     * 複数件のメモを追加し、1 つの「元に戻す」操作として履歴に積む（全件か0件）。
+     * 空の一覧なら何もせず true。取り消すと全件が消え、やり直すと全件が戻る。
      */
-    public void addAll(List<Memo> memos) {
+    public boolean addAll(List<Memo> memos) {
+        return addBatch(memos, false);
+    }
+
+    /** 共有コードから取り込んだ複数件を追加する（元に戻した時の知らせが共有用の文言になる）。 */
+    public boolean addImported(List<Memo> memos) {
+        return addBatch(memos, true);
+    }
+
+    private boolean addBatch(List<Memo> memos, boolean shareImport) {
         if (memos == null || memos.isEmpty()) {
-            return;
+            return true;
+        }
+        for (Memo memo : memos) {
+            if (memo == null) {
+                return false;
+            }
         }
         MemoRepository repo = editableRepository();
         if (repo == null) {
-            return;
+            return false;
         }
         List<Memo> snapshot = List.copyOf(memos);
-        for (Memo memo : snapshot) {
-            repo.add(memo);
+        boolean ok;
+        try {
+            ok = repo.addAll(snapshot);
+        } catch (RuntimeException e) {
+            return false;
         }
-        history.push(new AddBatch(new UndoHistory.BatchAdd<>(snapshot)));
+        if (!ok) {
+            return false;
+        }
+        history.push(new AddBatch(new UndoHistory.BatchAdd<>(snapshot), shareImport));
         state.setVisible(true);
+        return true;
     }
 
     /** メモを変更して履歴に積む（変更の前後を持つ）。 */
@@ -226,10 +249,21 @@ public final class DrawingController {
         }
         if (entry instanceof AddBatch addBatch) {
             List<Memo> items = addBatch.batch().items();
+            List<UUID> ids = new ArrayList<>(items.size());
             for (int i = items.size() - 1; i >= 0; i--) {
-                repo.remove(items.get(i).id());
+                ids.add(items.get(i).id());
             }
-            state.notice(NOTICE_UNDONE);
+            boolean ok;
+            try {
+                ok = repo.removeAll(ids);
+            } catch (RuntimeException e) {
+                ok = false;
+            }
+            if (!ok) {
+                history.restoreUndo(entry);
+                return false;
+            }
+            state.notice(addBatch.shareImport() ? NOTICE_SHARE_IMPORT_UNDONE : NOTICE_UNDONE);
             return true;
         }
         Edit edit = (Edit) entry;
@@ -268,8 +302,15 @@ public final class DrawingController {
             return true;
         }
         if (entry instanceof AddBatch addBatch) {
-            for (Memo memo : addBatch.batch().items()) {
-                repo.add(memo);
+            boolean ok;
+            try {
+                ok = repo.addAll(addBatch.batch().items());
+            } catch (RuntimeException e) {
+                ok = false;
+            }
+            if (!ok) {
+                history.restoreRedo(entry);
+                return false;
             }
             state.notice(NOTICE_REDONE);
             return true;

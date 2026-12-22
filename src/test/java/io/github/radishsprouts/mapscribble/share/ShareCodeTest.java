@@ -9,9 +9,10 @@ import org.junit.jupiter.api.Test;
 
 class ShareCodeTest {
     @Test
-    void 小文字と区切りと紛らわしい文字を正規化する() {
+    void 小文字と区切りと全角と紛らわしい文字を正規化する() {
         assertEquals("K7QXM2PD", ShareCode.normalize("k7qx-m2pd"));
         assertEquals("K7QXM2PD", ShareCode.normalize(" k7qx \t m2pd "));
+        assertEquals("K7QXM2PD", ShareCode.normalize("Ｋ７ＱＸ－Ｍ２ＰＤ"));
         assertEquals("01123456", ShareCode.normalize("oil2-3456"));
         assertEquals("01123456", ShareCode.normalize("OIL2\uFF0D3456"));
     }

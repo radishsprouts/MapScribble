@@ -103,10 +103,12 @@ class ShareClientTest {
         assertEquals("K7QXM2PD", created.value().code());
         assertEquals("secret-token", created.value().deleteToken());
         assertFalse(created.value().toString().contains("secret-token"));
+        assertFalse(created.value().toString().contains("K7QXM2PD"));
 
         ShareResult<ShareClient.FetchedShare> fetched = client.fetch(baseUrl, "k7qx-m2pd").join();
         assertTrue(fetched.ok());
         assertEquals("K7QXM2PD", fetched.value().code());
+        assertFalse(fetched.value().toString().contains("K7QXM2PD"));
         assertEquals(1, fetched.value().payload().memos().size());
         assertNotEquals(memo.id(), fetched.value().payload().memos().get(0).id());
 

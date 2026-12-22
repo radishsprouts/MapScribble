@@ -122,6 +122,25 @@ class DrawingControllerTest {
     }
 
     @Test
+    void 共有の取り込みはnullを含むと何も足さず_成功時は共有用の通知で元に戻せる() {
+        Memo m1 = memo("取込1");
+        Memo m2 = memo("取込2");
+        List<Memo> withNull = new ArrayList<>();
+        withNull.add(m1);
+        withNull.add(null);
+        assertFalse(controller.addImported(withNull));
+        assertTrue(repo.list.isEmpty());
+        assertEquals(0, controller.historySize());
+
+        assertTrue(controller.addImported(List.of(m1, m2)));
+        assertEquals(2, repo.list.size());
+        notices.clear();
+        assertTrue(controller.undo());
+        assertTrue(repo.list.isEmpty());
+        assertEquals(List.of(DrawingController.NOTICE_SHARE_IMPORT_UNDONE), notices);
+    }
+
+    @Test
     void 変更は前の状態へ戻る() {
         Memo before = memo("前");
         controller.add(before);

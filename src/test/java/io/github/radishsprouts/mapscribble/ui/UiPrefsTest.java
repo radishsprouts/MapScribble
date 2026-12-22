@@ -163,7 +163,8 @@ class UiPrefsTest {
     @Test
     void 共有設定を保存して読み直せる() {
         DrawingState a = new DrawingState();
-        a.setShareSettings(new ShareSettings("https://example.com", false, true));
+        a.setShareSettings(new ShareSettings("https://example.com/", false,
+                "https://example.com/", ShareSettings.CURRENT_CONSENT_VERSION));
         Path file = dir.resolve(UiPrefs.FILE_NAME);
         assertTrue(UiPrefs.save(file, a));
 
@@ -171,17 +172,19 @@ class UiPrefsTest {
         UiPrefs.load(file, b);
         assertEquals("https://example.com", b.shareSettings().endpoint());
         assertFalse(b.shareSettings().enabled());
-        assertTrue(b.shareSettings().consent());
+        assertTrue(b.shareSettings().hasConsent("https://example.com"));
+        assertFalse(b.shareSettings().hasConsent("https://other.example.com"));
     }
 
     @Test
-    void 古い設定ファイルや壊れた共有設定でも既定値で読める() {
+    void 古い設定ファイルや旧shareConsentや壊れた共有設定でも再同意の既定値になる() {
         DrawingState old = new DrawingState();
-        UiPrefs.apply("{\"tool\":\"LINE\",\"width\":2}", old);
+        UiPrefs.apply("{\"tool\":\"LINE\",\"width\":2,\"shareConsent\":true}", old);
         assertEquals(ShareSettings.defaults(), old.shareSettings());
+        assertFalse(old.shareSettings().hasConsent());
 
         DrawingState broken = new DrawingState();
-        UiPrefs.apply("{\"shareEndpoint\":123,\"shareEnabled\":\"no\",\"shareConsent\":null,\"width\":3}", broken);
+        UiPrefs.apply("{\"shareEndpoint\":123,\"shareEnabled\":\"no\",\"shareConsentedEndpoint\":42,\"shareConsentVersion\":\"1\",\"width\":3}", broken);
         assertEquals(3, broken.width());
         assertEquals(ShareSettings.defaults(), broken.shareSettings());
     }

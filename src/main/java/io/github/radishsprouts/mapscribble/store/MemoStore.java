@@ -209,6 +209,35 @@ public final class MemoStore implements MemoRepository {
     }
 
     @Override
+    public boolean addAll(Collection<Memo> memos) {
+        if (memos == null || memos.isEmpty()) {
+            return true;
+        }
+        if (!isAvailable() || busy) {
+            return false;
+        }
+        List<Memo> snapshot = new ArrayList<>(memos.size());
+        for (Memo memo : memos) {
+            if (memo == null) {
+                return false;
+            }
+            snapshot.add(memo);
+        }
+        Set<Slot> touched = new HashSet<>();
+        for (Memo memo : snapshot) {
+            Slot target = primary;
+            Slot remembered = removedOrigin.remove(memo.id());
+            if (remembered != null && remembered.writable && (remembered == primary || remembered == legacy)) {
+                target = remembered;
+            }
+            target.memos.add(memo);
+            touched.add(target);
+        }
+        changedSlots(touched);
+        return true;
+    }
+
+    @Override
     public void update(Memo memo) {
         if (!isAvailable() || busy) {
             return;
@@ -236,6 +265,35 @@ public final class MemoStore implements MemoRepository {
             removedOrigin.put(id, slot);
             changed(slot);
         }
+    }
+
+    @Override
+    public boolean removeAll(Collection<UUID> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return true;
+        }
+        if (!isAvailable() || busy) {
+            return false;
+        }
+        Set<UUID> idSet = new HashSet<>();
+        for (UUID id : ids) {
+            if (id == null) {
+                return false;
+            }
+            idSet.add(id);
+        }
+        Set<Slot> touched = new HashSet<>();
+        for (UUID id : idSet) {
+            Slot slot = origin.get(id);
+            if (slot != null && slot.writable && slot.memos.removeIf(m -> m.id().equals(id))) {
+                removedOrigin.put(id, slot);
+                touched.add(slot);
+            }
+        }
+        if (!touched.isEmpty()) {
+            changedSlots(touched);
+        }
+        return true;
     }
 
     @Override
@@ -313,6 +371,14 @@ public final class MemoStore implements MemoRepository {
     private void changed(Slot slot) {
         refreshView();
         writer.request(slot.file, List.copyOf(slot.memos));
+        notifyListeners();
+    }
+
+    private void changedSlots(Set<Slot> slots) {
+        refreshView();
+        for (Slot slot : slots) {
+            writer.request(slot.file, List.copyOf(slot.memos));
+        }
         notifyListeners();
     }
 

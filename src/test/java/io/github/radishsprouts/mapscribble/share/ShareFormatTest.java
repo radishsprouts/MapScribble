@@ -59,13 +59,17 @@ class ShareFormatTest {
     }
 
     @Test
-    void 壊れたJSONやkindとformat違いは失敗にする() {
+    void 壊れたJSONやkindとformat違いは区別して失敗にする() {
         assertEquals(ShareFailure.INVALID_RESPONSE, ShareFormat.parse("{bad").failure());
         assertEquals(ShareFailure.INVALID_RESPONSE, ShareFormat.parse("[]").failure());
-        assertEquals(ShareFailure.UNSUPPORTED_FORMAT,
+        assertEquals(ShareFailure.INVALID_FORMAT,
                 ShareFormat.parse("{\"kind\":\"other\",\"format\":1,\"dimension\":\"minecraft:overworld\",\"mod\":\"0.6.0\",\"memos\":[]}").failure());
+        assertEquals(ShareFailure.INVALID_FORMAT,
+                ShareFormat.parse("{\"kind\":\"mapscribble-share\",\"dimension\":\"minecraft:overworld\",\"mod\":\"0.6.0\",\"memos\":[]}").failure());
         assertEquals(ShareFailure.UNSUPPORTED_FORMAT,
                 ShareFormat.parse("{\"kind\":\"mapscribble-share\",\"format\":2,\"dimension\":\"minecraft:overworld\",\"mod\":\"0.6.0\",\"memos\":[]}").failure());
+        assertEquals(ShareFailure.UNSUPPORTED_FORMAT,
+                parseModified(m -> m.addProperty("kind", "FUTURE_KIND")).failure());
     }
 
     @Test
@@ -77,7 +81,7 @@ class ShareFormatTest {
         }
         assertTrue(ShareFormat.parse(ShareFormat.toJson("minecraft:overworld", "0.6.0", maxMemos)).ok());
         maxMemos.add(simple());
-        assertEquals(ShareFailure.UNSUPPORTED_FORMAT,
+        assertEquals(ShareFailure.INVALID_RESPONSE,
                 ShareFormat.parse(ShareFormat.toJson("minecraft:overworld", "0.6.0", maxMemos)).failure());
 
         // 文字 2,000 は成功、2,001 は失敗
@@ -86,7 +90,7 @@ class ShareFormatTest {
         assertTrue(ShareFormat.parse(ShareFormat.toJson("minecraft:overworld", "0.6.0", List.of(okText))).ok());
         Memo ngText = sample(UUID.randomUUID(), "a".repeat(ShareFormat.MAX_TEXT_LENGTH + 1), 2, 0.5f, 1.0f,
                 List.of(new MapPoint(0, 0)));
-        assertEquals(ShareFailure.UNSUPPORTED_FORMAT,
+        assertEquals(ShareFailure.INVALID_RESPONSE,
                 ShareFormat.parse(ShareFormat.toJson("minecraft:overworld", "0.6.0", List.of(ngText))).failure());
 
         // 点 20,000 は成功、20,001 は失敗
@@ -98,22 +102,27 @@ class ShareFormatTest {
         assertTrue(ShareFormat.parse(ShareFormat.toJson("minecraft:overworld", "0.6.0", List.of(okPts))).ok());
         pts.add(new MapPoint(99, 0));
         Memo ngPts = sample(UUID.randomUUID(), "", 3, 1.0f, 2.0f, pts);
-        assertEquals(ShareFailure.UNSUPPORTED_FORMAT,
+        assertEquals(ShareFailure.INVALID_RESPONSE,
                 ShareFormat.parse(ShareFormat.toJson("minecraft:overworld", "0.6.0", List.of(ngPts))).failure());
+
+        // 512KB 超過は受信時にも INVALID_RESPONSE
+        String huge = "{\"kind\":\"mapscribble-share\",\"format\":1,\"dimension\":\"minecraft:overworld\",\"mod\":\"0.6.0\",\"pad\":\""
+                + "x".repeat(ShareFormat.MAX_PAYLOAD_BYTES) + "\",\"memos\":[]}";
+        assertEquals(ShareFailure.INVALID_RESPONSE, ShareFormat.parse(huge).failure());
     }
 
     @Test
     void 範囲外のスタイル値や有限でない数は拒否する() {
-        assertEquals(ShareFailure.UNSUPPORTED_FORMAT, parseModified(m -> m.addProperty("width", 0)).failure());
-        assertEquals(ShareFailure.UNSUPPORTED_FORMAT, parseModified(m -> m.addProperty("width", 4)).failure());
-        assertEquals(ShareFailure.UNSUPPORTED_FORMAT, parseModified(m -> m.addProperty("width", 1.5)).failure());
-        assertEquals(ShareFailure.UNSUPPORTED_FORMAT, parseModified(m -> m.addProperty("fillOpacity", -0.01)).failure());
-        assertEquals(ShareFailure.UNSUPPORTED_FORMAT, parseModified(m -> m.addProperty("fillOpacity", 1.01)).failure());
-        assertEquals(ShareFailure.UNSUPPORTED_FORMAT, parseModified(m -> m.addProperty("textScale", 0.4)).failure());
-        assertEquals(ShareFailure.UNSUPPORTED_FORMAT, parseModified(m -> m.addProperty("textScale", 2.1)).failure());
-        assertEquals(ShareFailure.UNSUPPORTED_FORMAT, parseModified(m -> m.add("points",
+        assertEquals(ShareFailure.INVALID_RESPONSE, parseModified(m -> m.addProperty("width", 0)).failure());
+        assertEquals(ShareFailure.INVALID_RESPONSE, parseModified(m -> m.addProperty("width", 4)).failure());
+        assertEquals(ShareFailure.INVALID_RESPONSE, parseModified(m -> m.addProperty("width", 1.5)).failure());
+        assertEquals(ShareFailure.INVALID_RESPONSE, parseModified(m -> m.addProperty("fillOpacity", -0.01)).failure());
+        assertEquals(ShareFailure.INVALID_RESPONSE, parseModified(m -> m.addProperty("fillOpacity", 1.01)).failure());
+        assertEquals(ShareFailure.INVALID_RESPONSE, parseModified(m -> m.addProperty("textScale", 0.4)).failure());
+        assertEquals(ShareFailure.INVALID_RESPONSE, parseModified(m -> m.addProperty("textScale", 2.1)).failure());
+        assertEquals(ShareFailure.INVALID_RESPONSE, parseModified(m -> m.add("points",
                 com.google.gson.JsonParser.parseString("[[1e309,0]]").getAsJsonArray())).failure());
-        assertEquals(ShareFailure.UNSUPPORTED_FORMAT, parseModified(m -> {
+        assertEquals(ShareFailure.INVALID_RESPONSE, parseModified(m -> {
             JsonArray p = new JsonArray();
             JsonArray xy = new JsonArray();
             xy.add("NaN");
@@ -121,7 +130,7 @@ class ShareFormatTest {
             p.add(xy);
             m.add("points", p);
         }).failure());
-        assertEquals(ShareFailure.UNSUPPORTED_FORMAT, parseModified(m -> m.addProperty("fillOpacity", "0.5")).failure());
+        assertEquals(ShareFailure.INVALID_RESPONSE, parseModified(m -> m.addProperty("fillOpacity", "0.5")).failure());
     }
 
     @Test

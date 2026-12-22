@@ -20,10 +20,51 @@ public interface MemoRepository {
 
     void add(Memo memo);
 
+    /**
+     * 複数件のメモをまとめて追加する（全件か0件）。途中で失敗したら何も足さずに false を返す。
+     * 既定実装は呼び出し元が一括対応していない窓口向けで、{@link MemoStore} は1回の更新にまとめる。
+     */
+    default boolean addAll(Collection<Memo> memos) {
+        if (memos == null || memos.isEmpty()) {
+            return true;
+        }
+        if (!isAvailable() || isBusy()) {
+            return false;
+        }
+        for (Memo memo : memos) {
+            if (memo == null) {
+                return false;
+            }
+        }
+        for (Memo memo : memos) {
+            add(memo);
+        }
+        return true;
+    }
+
     /** 同じ id のメモを置き換える。無ければ何もしない。 */
     void update(Memo memo);
 
     void remove(UUID id);
+
+    /** 複数件のメモをまとめて削除する（全件か0件）。途中で失敗したら何も消さずに false を返す。 */
+    default boolean removeAll(Collection<UUID> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return true;
+        }
+        if (!isAvailable() || isBusy()) {
+            return false;
+        }
+        for (UUID id : ids) {
+            if (id == null) {
+                return false;
+            }
+        }
+        for (UUID id : ids) {
+            remove(id);
+        }
+        return true;
+    }
 
     /** メモの一覧が変わった時（追加・変更・削除・切り替わりで読み直した時）に、主スレッドで呼ばれる。 */
     void addListener(Runnable listener);

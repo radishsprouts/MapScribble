@@ -38,7 +38,10 @@ public final class UiPrefs {
         ShareSettings share = state.shareSettings();
         o.addProperty("shareEndpoint", share.endpoint());
         o.addProperty("shareEnabled", share.enabled());
-        o.addProperty("shareConsent", share.consent());
+        if (!share.consentedEndpoint().isEmpty() && share.consentVersion() > 0) {
+            o.addProperty("shareConsentedEndpoint", share.consentedEndpoint());
+            o.addProperty("shareConsentVersion", share.consentVersion());
+        }
         // 動かした地図 MOD の切替ボタンだけ書く（動かしていなければキー自体を書かない）
         if (!state.toggleButtons().isEmpty()) {
             JsonObject buttons = new JsonObject();
@@ -126,8 +129,12 @@ public final class UiPrefs {
         if (isBoolean(o, "shareEnabled")) {
             share = share.withEnabled(o.get("shareEnabled").getAsBoolean());
         }
-        if (isBoolean(o, "shareConsent")) {
-            share = share.withConsent(o.get("shareConsent").getAsBoolean());
+        // 同意は「同意した送り先」と「同意した文言番号」の組がそろっている時だけ採用する（旧 shareConsent 真偽値は使わない）
+        if (isString(o, "shareConsentedEndpoint") && isNumber(o, "shareConsentVersion")) {
+            double v = o.get("shareConsentVersion").getAsDouble();
+            if (Double.isFinite(v) && Math.rint(v) == v && v > 0 && v <= Integer.MAX_VALUE) {
+                share = share.withConsentFor(o.get("shareConsentedEndpoint").getAsString(), (int) v);
+            }
         }
         state.setShareSettings(share);
         applyToggleButtons(o, state);

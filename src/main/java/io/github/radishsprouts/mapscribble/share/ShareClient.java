@@ -25,6 +25,7 @@ import java.util.concurrent.Flow;
  *
  * <p>{@link HttpClient} は最初の通信時に 1 つだけ作って使い回す。起動時の通信やポーリングは行わない。
  * リダイレクトは追わず、応答本文が 1MB を超えたらその時点で受信を打ち切る。
+ * 共有コード・deleteToken・URL はログや例外メッセージへ出さない。
  */
 public final class ShareClient {
     public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(10);
@@ -35,18 +36,23 @@ public final class ShareClient {
     private final int maxResponseBytes;
     private volatile HttpClient httpClient;
 
-    /** {@code POST /v1/shares} の成功応答。 */
+    /** {@code POST /v1/shares} の成功応答。共有コードと削除トークンを {@link #toString()} に出さない。 */
     public record CreatedShare(String code, String deleteToken, int memoCount, long createdAt, long expiresAt) {
         @Override
         public String toString() {
-            return "CreatedShare[code=" + code + ", deleteToken=***, memoCount=" + memoCount
+            return "CreatedShare[code=***, deleteToken=***, memoCount=" + memoCount
                     + ", createdAt=" + createdAt + ", expiresAt=" + expiresAt + "]";
         }
     }
 
-    /** {@code GET /v1/shares/:code} の成功応答。 */
+    /** {@code GET /v1/shares/:code} の成功応答。共有コードを {@link #toString()} に出さない。 */
     public record FetchedShare(String code, int memoCount, long createdAt, long expiresAt,
             ShareFormat.SharePayload payload) {
+        @Override
+        public String toString() {
+            return "FetchedShare[code=***, memoCount=" + memoCount
+                    + ", createdAt=" + createdAt + ", expiresAt=" + expiresAt + "]";
+        }
     }
 
     public ShareClient() {
@@ -65,20 +71,18 @@ public final class ShareClient {
         this.maxResponseBytes = maxResponseBytes;
     }
 
-    /**
-     * 共有 JSON をアップロードする（{@code POST /v1/shares}）。
-     */
+    /** 共有 JSON をアップロードする（{@code POST /v1/shares}）。 */
     public CompletableFuture<ShareResult<CreatedShare>> create(String endpoint, String payloadJson) {
         String baseUrl = validateEndpoint(endpoint);
         if (baseUrl == null) {
-            return completedError(ShareFailure.BAD_REQUEST, "接続先の URL が不正");
+            return completedError(ShareFailure.BAD_REQUEST, "invalid_endpoint");
         }
         if (payloadJson == null || payloadJson.isBlank()) {
-            return completedError(ShareFailure.BAD_REQUEST, "送信する本文が空");
+            return completedError(ShareFailure.BAD_REQUEST, "empty_body");
         }
         byte[] bodyBytes = payloadJson.getBytes(StandardCharsets.UTF_8);
         if (bodyBytes.length > ShareFormat.MAX_PAYLOAD_BYTES) {
-            return completedError(ShareFailure.TOO_LARGE, "送信する本文が 512KB を超えている");
+            return completedError(ShareFailure.TOO_LARGE, "request_too_large");
         }
         HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + "/v1/shares"))
                 .timeout(timeout)
@@ -91,24 +95,22 @@ public final class ShareClient {
                 return resp.propagateFailure();
             }
             HttpResult http = resp.value();
-            if (http.statusCode() != 201) {
+            if (http.statusCode() != 201 && http.statusCode() != 200) {
                 return mapErrorResponse(http.statusCode(), http.body());
             }
             return parseCreated(http.body());
         });
     }
 
-    /**
-     * 共有コードからメモを取得する（{@code GET /v1/shares/:code}）。
-     */
+    /** 共有コードからメモを取得する（{@code GET /v1/shares/:code}）。 */
     public CompletableFuture<ShareResult<FetchedShare>> fetch(String endpoint, String rawCode) {
         String baseUrl = validateEndpoint(endpoint);
         if (baseUrl == null) {
-            return completedError(ShareFailure.BAD_REQUEST, "接続先の URL が不正");
+            return completedError(ShareFailure.BAD_REQUEST, "invalid_endpoint");
         }
         String code = ShareCode.normalize(rawCode);
         if (code == null) {
-            return completedError(ShareFailure.BAD_REQUEST, "共有コードの形が不正");
+            return completedError(ShareFailure.BAD_REQUEST, "invalid_code");
         }
         HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + "/v1/shares/" + code))
                 .timeout(timeout)
@@ -127,20 +129,18 @@ public final class ShareClient {
         });
     }
 
-    /**
-     * 共有コードを削除する（{@code DELETE /v1/shares/:code}）。
-     */
+    /** 共有コードを削除する（{@code DELETE /v1/shares/:code}）。2xx は本文が読めなくても成功として扱う。 */
     public CompletableFuture<ShareResult<Void>> delete(String endpoint, String rawCode, String deleteToken) {
         String baseUrl = validateEndpoint(endpoint);
         if (baseUrl == null) {
-            return completedError(ShareFailure.BAD_REQUEST, "接続先の URL が不正");
+            return completedError(ShareFailure.BAD_REQUEST, "invalid_endpoint");
         }
         String code = ShareCode.normalize(rawCode);
         if (code == null) {
-            return completedError(ShareFailure.BAD_REQUEST, "共有コードの形が不正");
+            return completedError(ShareFailure.BAD_REQUEST, "invalid_code");
         }
         if (deleteToken == null || deleteToken.isBlank() || containsControlChar(deleteToken)) {
-            return completedError(ShareFailure.FORBIDDEN, "削除トークンが不正");
+            return completedError(ShareFailure.FORBIDDEN, "invalid_token");
         }
         HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + "/v1/shares/" + code))
                 .timeout(timeout)
@@ -153,10 +153,10 @@ public final class ShareClient {
                 return resp.propagateFailure();
             }
             HttpResult http = resp.value();
-            if (http.statusCode() != 204) {
-                return mapErrorResponse(http.statusCode(), http.body());
+            if (http.statusCode() >= 200 && http.statusCode() < 300) {
+                return ShareResult.success(null);
             }
-            return ShareResult.success(null);
+            return mapErrorResponse(http.statusCode(), http.body());
         });
     }
 
@@ -168,10 +168,7 @@ public final class ShareClient {
         if (raw == null) {
             return null;
         }
-        String trimmed = raw.strip();
-        while (trimmed.endsWith("/")) {
-            trimmed = trimmed.substring(0, trimmed.length() - 1);
-        }
+        String trimmed = ShareSettings.normalizeEndpoint(raw);
         if (trimmed.isEmpty()) {
             return null;
         }
@@ -197,6 +194,21 @@ public final class ShareClient {
             return trimmed;
         }
         return null;
+    }
+
+    /** 同意画面や説明に表示するホスト名を取り出す。 */
+    public static String hostOf(String endpoint) {
+        String normalized = ShareSettings.normalizeEndpoint(endpoint);
+        try {
+            URI uri = new URI(normalized);
+            String host = uri.getHost();
+            if (host != null && !host.isBlank()) {
+                return uri.getPort() > 0 ? host + ":" + uri.getPort() : host;
+            }
+        } catch (URISyntaxException ignored) {
+            // 下で元の文字列を返す
+        }
+        return normalized;
     }
 
     private static boolean isLoopbackHost(String host) {
@@ -245,6 +257,7 @@ public final class ShareClient {
                                 new String(response.body(), StandardCharsets.UTF_8)));
                     });
         } catch (RuntimeException e) {
+            // URL・コード・トークンを含めないようクラス名だけを detail に置く
             return completedError(ShareFailure.NETWORK, e.getClass().getSimpleName());
         }
     }
@@ -255,28 +268,25 @@ public final class ShareClient {
             cause = cause.getCause();
         }
         if (cause instanceof BodyTooLargeException) {
-            return ShareResult.error(ShareFailure.TOO_LARGE, "応答が上限サイズを超えた");
-        }
-        if (cause instanceof IOException) {
-            return ShareResult.error(ShareFailure.NETWORK, cause.getClass().getSimpleName());
+            return ShareResult.error(ShareFailure.TOO_LARGE, "response_too_large");
         }
         return ShareResult.error(ShareFailure.NETWORK, cause.getClass().getSimpleName());
     }
 
     private static <T> ShareResult<T> mapErrorResponse(int statusCode, String body) {
         if (statusCode >= 300 && statusCode < 400) {
-            return ShareResult.error(ShareFailure.INVALID_RESPONSE, "リダイレクトは追わない: HTTP " + statusCode);
+            return ShareResult.error(ShareFailure.INVALID_RESPONSE, "http_" + statusCode);
         }
         String errorCode = readServerErrorCode(body);
         if (errorCode != null) {
             return switch (errorCode) {
-                case "bad_request" -> ShareResult.error(ShareFailure.BAD_REQUEST, "bad_request");
-                case "unsupported_format" -> ShareResult.error(ShareFailure.UNSUPPORTED_FORMAT, "unsupported_format");
-                case "forbidden" -> ShareResult.error(ShareFailure.FORBIDDEN, "forbidden");
-                case "not_found" -> ShareResult.error(ShareFailure.NOT_FOUND, "not_found");
-                case "too_large" -> ShareResult.error(ShareFailure.TOO_LARGE, "too_large");
-                case "rate_limited" -> ShareResult.error(ShareFailure.RATE_LIMITED, "rate_limited");
-                case "unavailable" -> ShareResult.error(ShareFailure.UNAVAILABLE, "unavailable");
+                case "bad_request" -> ShareResult.error(ShareFailure.BAD_REQUEST, "http_" + statusCode);
+                case "unsupported_format" -> ShareResult.error(ShareFailure.UNSUPPORTED_FORMAT, "http_" + statusCode);
+                case "forbidden" -> ShareResult.error(ShareFailure.FORBIDDEN, "http_" + statusCode);
+                case "not_found" -> ShareResult.error(ShareFailure.NOT_FOUND, "http_" + statusCode);
+                case "too_large" -> ShareResult.error(ShareFailure.TOO_LARGE, "http_" + statusCode);
+                case "rate_limited" -> ShareResult.error(ShareFailure.RATE_LIMITED, "http_" + statusCode);
+                case "unavailable" -> ShareResult.error(ShareFailure.UNAVAILABLE, "http_" + statusCode);
                 default -> fallbackByStatus(statusCode);
             };
         }
@@ -285,24 +295,24 @@ public final class ShareClient {
 
     private static <T> ShareResult<T> fallbackByStatus(int statusCode) {
         if (statusCode == 400) {
-            return ShareResult.error(ShareFailure.BAD_REQUEST, "HTTP 400");
+            return ShareResult.error(ShareFailure.BAD_REQUEST, "http_400");
         }
         if (statusCode == 403) {
-            return ShareResult.error(ShareFailure.FORBIDDEN, "HTTP 403");
+            return ShareResult.error(ShareFailure.FORBIDDEN, "http_403");
         }
         if (statusCode == 404) {
-            return ShareResult.error(ShareFailure.NOT_FOUND, "HTTP 404");
+            return ShareResult.error(ShareFailure.NOT_FOUND, "http_404");
         }
         if (statusCode == 413) {
-            return ShareResult.error(ShareFailure.TOO_LARGE, "HTTP 413");
+            return ShareResult.error(ShareFailure.TOO_LARGE, "http_413");
         }
         if (statusCode == 429) {
-            return ShareResult.error(ShareFailure.RATE_LIMITED, "HTTP 429");
+            return ShareResult.error(ShareFailure.RATE_LIMITED, "http_429");
         }
         if (statusCode >= 500 && statusCode < 600) {
-            return ShareResult.error(ShareFailure.UNAVAILABLE, "HTTP " + statusCode);
+            return ShareResult.error(ShareFailure.UNAVAILABLE, "http_" + statusCode);
         }
-        return ShareResult.error(ShareFailure.INVALID_RESPONSE, "HTTP " + statusCode);
+        return ShareResult.error(ShareFailure.UNAVAILABLE, "http_" + statusCode);
     }
 
     private static String readServerErrorCode(String body) {
@@ -327,7 +337,7 @@ public final class ShareClient {
     private static ShareResult<CreatedShare> parseCreated(String body) {
         JsonObject obj = parseObject(body);
         if (obj == null) {
-            return ShareResult.error(ShareFailure.INVALID_RESPONSE, "作成応答の JSON が壊れている");
+            return ShareResult.error(ShareFailure.INVALID_RESPONSE, "bad_created_json");
         }
         String code = ShareCode.normalize(readString(obj, "code"));
         String deleteToken = readString(obj, "deleteToken");
@@ -337,7 +347,7 @@ public final class ShareClient {
         if (code == null || deleteToken == null || deleteToken.isBlank()
                 || memoCount == null || memoCount < 0
                 || createdAt == null || expiresAt == null) {
-            return ShareResult.error(ShareFailure.INVALID_RESPONSE, "作成応答の項目が不正");
+            return ShareResult.error(ShareFailure.INVALID_RESPONSE, "bad_created_fields");
         }
         return ShareResult.success(new CreatedShare(code, deleteToken, memoCount, createdAt, expiresAt));
     }
@@ -345,7 +355,7 @@ public final class ShareClient {
     private static ShareResult<FetchedShare> parseFetched(String body) {
         JsonObject obj = parseObject(body);
         if (obj == null) {
-            return ShareResult.error(ShareFailure.INVALID_RESPONSE, "取得応答の JSON が壊れている");
+            return ShareResult.error(ShareFailure.INVALID_RESPONSE, "bad_fetched_json");
         }
         String code = ShareCode.normalize(readString(obj, "code"));
         Integer memoCount = readExactInt(obj, "memoCount");
@@ -354,7 +364,7 @@ public final class ShareClient {
         if (code == null || memoCount == null || memoCount < 0
                 || createdAt == null || expiresAt == null
                 || !obj.has("payload") || !obj.get("payload").isJsonObject()) {
-            return ShareResult.error(ShareFailure.INVALID_RESPONSE, "取得応答の項目が不正");
+            return ShareResult.error(ShareFailure.INVALID_RESPONSE, "bad_fetched_fields");
         }
         ShareResult<ShareFormat.SharePayload> parsed = ShareFormat.parseObject(obj.getAsJsonObject("payload"));
         if (!parsed.ok()) {
@@ -414,7 +424,7 @@ public final class ShareClient {
 
     private static final class BodyTooLargeException extends IOException {
         BodyTooLargeException() {
-            super("応答本文が上限を超えた");
+            super("response_too_large");
         }
     }
 

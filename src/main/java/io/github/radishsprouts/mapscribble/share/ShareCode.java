@@ -1,10 +1,12 @@
 package io.github.radishsprouts.mapscribble.share;
 
+import java.text.Normalizer;
+
 /**
  * 共有コード（Crockford Base32 の 8 文字）の正規化・検査・表示整形を担う。Minecraft に依存しない。
  *
- * <p>入力ではハイフンと空白を除き、ASCII 小文字を大文字にし、{@code O → 0}、{@code I / L → 1} に読み替える。
- * 表示は {@code K7QX-M2PD} のように 4 文字ずつハイフンで区切る。
+ * <p>入力では NFKC で全角英数・全角記号を半角へ直し、ハイフンと空白を除き、ASCII 小文字を大文字にし、
+ * {@code O → 0}、{@code I / L → 1} に読み替える。表示は {@code K7QX-M2PD} のように 4 文字ずつハイフンで区切る。
  */
 public final class ShareCode {
     /** Crockford Base32 の文字集合（I・L・O・U を除く 32 文字）。 */
@@ -17,15 +19,16 @@ public final class ShareCode {
 
     /**
      * 入力文字列を正規化し、8 文字の Crockford Base32 として正しければ返す。不正なら null。
-     * ハイフン（半角・全角・ダッシュ類）と空白類は取り除く。
+     * NFKC 変換の後、ハイフン（半角・全角・ダッシュ類）と空白類を取り除く。
      */
     public static String normalize(String raw) {
         if (raw == null) {
             return null;
         }
+        String nfkc = Normalizer.normalize(raw, Normalizer.Form.NFKC);
         StringBuilder sb = new StringBuilder(LENGTH);
-        for (int i = 0; i < raw.length(); i++) {
-            char c = raw.charAt(i);
+        for (int i = 0; i < nfkc.length(); i++) {
+            char c = nfkc.charAt(i);
             if (isIgnoredSeparator(c)) {
                 continue;
             }
