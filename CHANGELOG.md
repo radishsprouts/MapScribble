@@ -2,7 +2,7 @@
 
 このファイルの書式は [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) に従います。
 
-## [0.5.0] - 2026-11-25
+## [0.5.0] - 2026-12-22
 
 Minecraft 1.19.2 と 1.18.2 に対応しました（Fabric と Forge）。
 
