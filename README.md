@@ -249,6 +249,41 @@ Velocity などのプロキシでは、同じアドレスのまま、中のサ�
 
 0.3.0 に戻しても、**分ける前のメモ（直下のファイル）はそのまま見えます**。メモ帳に描いたメモと、メモ帳へ移したメモは、古い版では見えません（ファイルは残っていて、0.4.0 に戻せば見えます。移したメモの元は `.before-split.bak` にも残っています）。
 
+## 通信とデータの扱い
+
+MapScribble が通信するのは、共有コードの機能で「書き出す」「中身を見る」「消す」を押した時だけです。ふだんの手書きメモは、あなたの PC の中だけに保存されます。
+
+**送り先**
+`mapscribble.kaiware.games`（MOD の作者 radishsprouts が個人で運営。Cloudflare のサービスを使っています）
+
+**送るもの**
+- 書き出す: 選んだメモの場所・形・色・線の太さなどの見た目・文字・作成と更新の日時・メモを見分ける番号、ディメンション名、MOD のバージョン
+- 中身を見る: 共有コード
+- 消す: 共有コードと、消すための鍵
+
+プレイヤー名、プレイヤーの UUID、ワールド名、サーバーのアドレスは、MOD が自動で送ることはありません。ただし、メモに自分で書いた文字はそのまま送られます。ディメンション名は、サーバーや MOD が付けた名前のまま送られます。
+
+**IP アドレス**
+通信のしくみ上、あなたの IP アドレスは Cloudflare に届きます。共有サーバーは IP アドレスそのものを保存しません。使いすぎを防ぐため、IP アドレス・日付・運営者だけが持つ秘密の値から計算した値を、回数を数えるために最大およそ2日間保存します。Cloudflare での扱いは [Cloudflare のプライバシーポリシー](https://www.cloudflare.com/privacypolicy/)をご覧ください。
+
+**見られる人**
+コードを知っている人は、だれでもメモを見て取り込めます。コードの一覧や検索はありません。サーバーの運営者も、管理や削除の依頼への対応のために中身を見ることがあります。本名・住所・電話番号・連絡先・パスワードなどを書いたメモは共有しないでください。お子さんが使う時は、保護者の方も一緒に確かめてください。
+
+**保存期間と消し方**
+- 最後に「中身を見る」が使われてから180日たつと、自動で削除します。一度も使われなければ、書き出した時から数えます
+- 書き出した人は、書き出した PC の「自分のコード」から消せます
+- 消すための鍵は、その PC にだけ保存されます。鍵のファイル（`shares.json`）を無くすと、MOD からは消せません。その時は下の連絡先へ知らせてください
+- 消すとコードは使えなくなります。取り込み済みの人の手元のメモは消えません
+- 削除したデータは、Cloudflare の障害復旧用の履歴に最大30日残ることがあります
+
+**削除の依頼・不適切な内容の連絡**
+CurseForge のコメントか GitHub の Issue で知らせてください。だれでも見られる場所なので、**コードは前半の4文字だけ**を書き、書き出した日や受け取った日を添えてください。個人情報は書かないでください。
+
+**共有を使わない時**
+`config/mapscribble-ui.json` の `shareEnabled` を `false` にすると、共有の通信をしなくなります。`shareEndpoint` で送り先を別のサーバーに変えた場合、ここに書いた扱いは当てはまりません。変えた先の運営者に確かめてください。
+
+最終更新: 2026-12-22
+
 ## その他の既知の制限
 
 - 全画面マップの右の列のボタンが、JourneyMap 6.0.10 によってアドオンのボタンとして二重に登録されることがあります。MapScribble は自分のボタンだけを1つにしています
@@ -354,3 +389,38 @@ MapScribble lets you draw handwritten notes on the fullscreen map of JourneyMap,
 - Your existing notes are not removed: notes saved before the split stay in the address folder and show up on every server there, and you can still edit them. On the Notebooks screen you can move them into the notebook in use ("Move all here (N)…", which moves only the pre-split notes of the current dimension, or "Move visible"); a `.before-split.bak` copy of the original file is kept the first time, and the move can be undone. If you go back to 0.3.0, the notes in the address folder are still shown; notes that live in notebooks are not visible in older versions (the files stay on disk).
 - Notes drawn in 0.1.0 (saved inside JourneyMap's data folder) are now imported when you first open the matching save location. If one address had two or more 0.1.0 folders, each is imported as its own notebook.
 - Build: `./gradlew buildAndCollect` produces one jar per Minecraft version and loader (25 configurations) in `build/libs/<mod version>/`. License: MIT.
+
+### Network & Data
+
+MapScribble connects to the internet only when you press Export, Preview or Delete in the share code feature. Otherwise, your notes are stored only on your own PC.
+
+**Where it connects**
+`mapscribble.kaiware.games`, run by the mod's author (radishsprouts), an individual, using Cloudflare's services.
+
+**What is sent**
+- Export: the position, shape, color, line width and other appearance settings, text, created/updated dates and ID number of each note you chose, plus the dimension name and mod version
+- Preview: the share code
+- Delete: the share code and its deletion key
+
+The mod does not automatically send your player name, player UUID, world name or server address. However, any text you wrote in a note is sent as is, and the dimension name is sent exactly as the server or mod named it.
+
+**IP address**
+As with any internet connection, your IP address reaches Cloudflare. The share server does not store the IP address itself. To limit overuse, it stores a value calculated from your IP address, the date and a secret only the operator holds, for up to about 2 days, to count requests. For how Cloudflare handles data, see the [Cloudflare Privacy Policy](https://www.cloudflare.com/privacypolicy/).
+
+**Who can see shared notes**
+Anyone who has the code can view and import the notes. There is no public list or search. The server operator may also view the contents to maintain the service or handle removal requests. Do not share notes containing real names, addresses, phone numbers, contact details or passwords. If a child is using this feature, a parent or guardian should review this section with them.
+
+**How long notes are kept, and how to delete them**
+- Shared notes are deleted automatically 180 days after the last Preview, or 180 days after export if never previewed
+- The person who exported them can delete them from My Codes on the same PC
+- The deletion key is stored only on that PC. If you lose the key file (`shares.json`), you can't delete the code from the mod. In that case, contact us as described below
+- Deleting makes the code stop working. It does not remove notes other people have already imported
+- Deleted data may remain in Cloudflare's disaster recovery history for up to 30 days
+
+**Removal requests and reports**
+Leave a comment on CurseForge or open an issue on GitHub. These are public, so post **only the first 4 characters of the code**, along with the date you exported or received it. Do not include personal information.
+
+**Turning sharing off**
+Set `shareEnabled` to `false` in `config/mapscribble-ui.json` to stop all sharing connections. If you change `shareEndpoint` to another server, this section does not apply; check with whoever runs that server.
+
+Last updated: 2026-12-22

@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MapScribble 0.6.0 共有の画面（モックアップ）</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#15181b;color:#e8eaec;font:16px/1.6 "Noto Sans JP","Yu Gothic UI",sans-serif}
+header{padding:20px 24px 8px;max-width:1360px;margin-inline:auto}
+h1{font-size:22px;margin:0 0 4px}
+header p{margin:0 0 10px;color:#b9bec4;font-size:14px}
+header button{font:inherit;font-size:14px;min-height:36px;padding:4px 14px;margin-right:8px;background:#2a3036;color:#fff;border:1px solid #8a9199;cursor:pointer}
+header button[aria-pressed=true]{background:#1f5fa8;border-color:#fff}
+main{display:grid;grid-template-columns:repeat(auto-fit,640px);gap:28px 32px;justify-content:center;padding:16px 0 48px}
+figure{margin:0}
+figcaption{font-size:14px;margin-bottom:6px;color:#dfe3e7}
+/* 1 CSSピクセル = 1 GUIピクセル。GUI 320x240 を拡大して見せる */
+.g{position:relative;width:320px;height:240px;overflow:hidden;zoom:2;
+ background:#6d9150;background-image:linear-gradient(90deg,#4d7fae 0 70px,transparent 70px),linear-gradient(#c9bb82 0 26px,transparent 26px);}
+.g *{position:absolute}
+.g .c{position:static;display:inline-block;text-align:center;overflow:visible}
+.t{white-space:nowrap;height:9px;line-height:9px;font-family:"MS Gothic","Noto Sans Mono CJK JP",monospace;font-size:9px;text-shadow:1px 1px 0 #1b1b1b}
+@media (max-width:700px){main{grid-template-columns:352px;padding-top:8px}.g{zoom:1.1}header{padding:14px 12px}}
+</style>
+</head>
+<body>
+<header>
+<h1>MapScribble 0.6.0 共有の画面</h1>
+<p>GUI 320×240（最小の画面）を拡大した見本。文字の送り幅はバニラのフォント（全角9・半角2〜7）に合わせてある。寸法と文言の正本は docs/design/v0.6-share.md。</p>
+<button id="ja" aria-pressed="true">日本語</button><button id="en" aria-pressed="false">English</button>
+</header>
+<main id="m"></main>
+<script>
+// 見本の文言（ja, en）
+const T={
+menu_nb:["保存先…","Notebooks…"],menu:["共有…","Share…"],
+title:["メモの共有","Share Notes"],
+t1:["書き出す","Export"],t2:["取り込む","Import"],t3:["自分のコード","My Codes"],
+range:["書き出す範囲","Notes to export"],ow:["オーバーワールド","Overworld"],nether:["ネザー","Nether"],
+r1:["今見えている範囲","Visible on the map"],r2:["このディメンションの全部","All in this dimension"],r3:["選んだメモ","Picked notes"],
+pick:["地図でメモを選ぶ…","Pick on Map…"],pickh:["クリックして選べます","Click notes to pick"],
+n1:["コードを知っている人は、だれでも取り込めます","Anyone with the code can import these notes"],
+n2:["最後に取り込まれてから180日で消えます","Deleted 180 days after the last import"],
+go:["書き出す（12件）","Export (12)"],go0:["書き出す（0件）","Export (0)"],busy:["送っています…","Sending…"],
+wait:["共有サーバーの返事を待っています（最大10秒）","Waiting for the share server (up to 10 s)"],
+none:["この範囲にメモはありません","No notes in this range"],
+many:["2000件までです（今は2341件）。範囲を狭めてください","Limit is 2000 notes (now 2341). Pick fewer"],
+net:["つながりませんでした。通信を確かめて、もう一度押してください","Couldn't connect. Check your connection and try again"],
+done:["12件を書き出しました","Notes exported: 12"],
+copy:["コードをコピー","Copy Code"],again:["ほかのメモも書き出す","Export More"],
+d1:["もらった人は「取り込む」にこのコードを入れます","Others enter this code under Import"],
+d2:["このコードは「自分のコード」でいつでも消せます","You can delete it any time in My Codes"],
+copied:["コピーしました","Copied"],
+finish:["完了","Done"],cancel:["キャンセル","Cancel"],
+code:["共有コード","Share code"],look:["中身を見る","Preview"],looking:["調べています…","Checking…"],
+ch:["例：K7QX-M2PD　小文字・ハイフン無しでも入れられます","e.g. K7QX-M2PD. Case and hyphen don't matter"],
+e1:["コードを入れて「中身を見る」を押すと、","Enter a code and press Preview to check"],
+e2:["取り込む前に件数と範囲を確かめられます","the notes before importing them"],
+nf:["コードが見つかりません。打ち間違いか、期限切れか、削除済みです","Code not found. It may be mistyped, expired or deleted"],
+p1:["件数：38件（囲み12・線6・文字20）","Notes: 38 (12 outlines, 6 lines, 20 texts)"],
+p2:["ディメンション：オーバーワールド","Dimension: Overworld"],
+p2x:["ディメンション：ネザー（今はオーバーワールド）","Dimension: Nether (you're in Overworld)"],
+p3:["範囲：X -120～340、Z -800～-210","Area: X -120 to 340, Z -800 to -210"],
+p4:["入れる先：メモ帳「資源ワールド」","Goes into: notebook \"資源ワールド\""],
+p5:["同じ座標に置きます。今のメモは変わりません","Same coordinates. Your notes stay as they are"],
+p5x:["コードのディメンションへ移ると取り込めます","Go to that dimension to import this code"],
+imp0:["取り込む","Import"],imp:["取り込む（38件）","Import (38)"],
+und:["取り込んだ後も、1回の「元に戻す」で全部戻せます","One undo removes all imported notes"],
+idone:["38件を取り込みました","Notes imported: 38"],
+undo:["元に戻す（38件）","Undo Import (38)"],other:["別のコードを入れる","Enter Another Code"],
+und2:["地図でも Ctrl+Z を1回押せば全部戻せます","On the map, one Ctrl+Z undoes them all"],
+mine:["書き出したコード","Codes you exported"],until:["この日までは残ります","Kept at least until"],
+del:["消す…","Delete…"],
+em1:["まだ書き出したコードはありません","No exported codes yet"],em2:["書き出すと、ここでコピーや削除ができます","Export notes to copy or delete codes here"],toex:["メモを書き出す","Export Notes"],
+br1:["コードの一覧を読み込めません","Couldn't read your code list"],br2:["ファイル（shares.json）はそのまま残しています","The file (shares.json) was left untouched"],
+br3:["直すまで、新しく書き出せません","You can't export until this is fixed"],reset:["一覧を作り直す…","Start a New List…"],
+c0:["メモを共有する前に","Before You Share"],host:["送り先：mapscribble.kaiware.games","Server: mapscribble.kaiware.games"],
+c1:["送るもの","Sent"],c1v:["メモの場所・形・色・文字・日時、\nディメンション名、MODのバージョン","Note positions, shapes, colors, text,\ndates, dimension name, mod version"],
+c2:["届くもの","Also seen"],c2v:["通信のため、IPアドレスが\nCloudflare（提供元）に届きます","Your IP address reaches Cloudflare,\nwhich hosts the server"],
+c3:["見られる人","Who can see"],c3v:["コードを知っている人は、だれでも","Anyone who has the code"],
+c4:["保存期間","Kept for"],c4v:["最後に取り込まれてから180日","180 days after the last import"],
+c5:["消し方","Deleting"],c5v:["「自分のコード」でいつでも消せます\n取り込んだ人の手元のメモは残ります","Any time in My Codes. Notes others\nalready imported stay with them"],
+cw:["人に見せたくないメモは入れないでください","Don't include notes you want to keep private"],
+co:["同意すると、次からこの画面は出ません","You won't be asked again after agreeing"],
+agree:["同意して書き出す","Agree & Export"],
+s0:["共有するメモ：3件","Notes to share: 3"],s1:["選び終える","Use These"],s2:["全部外す","Clear All"],s3:["やめる","Cancel"],
+sh:["クリックで選ぶ・外す／ドラッグで範囲","Click to pick, drag for an area"],
+x0:["コード K7QX-M2PD を消す","Delete code K7QX-M2PD"],
+x1:["共有サーバーから消し、このコードを使えなくします。\nあなたのメモと、取り込んだ人のメモは残ります。\nこの操作は戻せません。","The code will stop working for everyone.\nYour notes and imported copies stay.\nThis can't be undone."],
+x3:["消す","Delete"],
+// 失敗と結果の行（幅 286・2行まで）
+f_large:["大きすぎて送れません（512KBまで）。範囲を狭めてください","Too large to send (512 KB max). Pick fewer notes"],
+f_rate:["短い間に使いすぎました。1分ほど待って、もう一度押してください","Too many requests. Wait a minute and try again"],
+f_newer:["新しいMapScribbleのコードです。MODを更新すると読めます","Made with a newer MapScribble. Update the mod to read it"],
+f_bad:["MapScribbleでは読めない形式のコードです","MapScribble can't read this code's format"],
+f_rejected:["送れませんでした。MODを新しいバージョンにしてください","The server refused the notes. Please update the mod"],
+f_token:["消せませんでした。消すための記録がサーバーと合いません。180日使われなければ、自動で消えます","Couldn't delete: your record doesn't match the server. The code expires after 180 days without imports"],
+f_down:["共有サーバーが今使えません。しばらくしてから、もう一度押してください","The share server is unavailable. Please try again later"],
+f_off:["設定で共有を切っています","Sharing is turned off in the config"],
+f_reply_in:["届いた内容を読めませんでした。メモは変えていません","Couldn't read the reply. Your notes are unchanged"],
+f_reply_ex:["コードを受け取れませんでした。もう一度押してください","Didn't get a code back. Please try again"],
+f_syntax:["コードは英数字8文字です。もう一度確かめてください","A code has 8 letters and digits. Please check it"],
+f_save:["取り込めませんでした。メモは変えていません","Import failed. Your notes are unchanged"],
+f_undo:["元に戻せませんでした。メモは変えていません","Undo failed. Your notes are unchanged"],
+f_record:["このコードを一覧に記録できませんでした。消すなら、ゲームを閉じる前に","Couldn't save this to My Codes. To delete it, do so before closing the game"],
+f_ledger:["コードの一覧が壊れています。「自分のコード」で直してください","Your code list is damaged. Fix it under My Codes"],
+f_reset:["作り直せませんでした（ログを確認）","Couldn't start a new list (check the log)"],
+f_loading:["メモを読み込んでいます…","Loading notes…"],
+f_gone:["もう消えていたコードです。一覧から外しました","That code was already gone. Removed from the list"],
+f_deleted:["K7QX-M2PD を消しました","Deleted K7QX-M2PD"],
+// 地図の説明の行（幅 190）
+h_exported:["コードができました：K7QX-M2PD","Share code: K7QX-M2PD"],
+h_export_failed:["書き出せませんでした","Export failed"],
+h_imported:["取り込み：999件（Ctrl+Z で戻せます）","Imported: 999 (Ctrl+Z to undo)"],
+h_undone:["取り込みを元に戻しました","Import undone"]
+};
+let L=0;const $=k=>k in T?T[k][L]:k;
+const W=ch=>{const c=ch.codePointAt(0);if(c==0x2026)return 7;if(c>0x2e7f)return 9;
+ if("!,.:;i|'".includes(ch))return 2;if("`l".includes(ch))return 3;if("It[] ".includes(ch))return 4;if("fk(){}<>\"*".includes(ch))return 5;if("@~".includes(ch))return 7;return 6};
+const width=s=>[...s].reduce((a,c)=>a+W(c),0);
+const over=[];
+function box(p,x,y,w,h,bg,bd,bw=1){const d=document.createElement('div');d.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:${bg||'none'};${bd?`border:${bw}px solid ${bd}`:''}`;p.append(d);return d}
+// al: 0左 1中央 2右。max は使ってよい幅
+function text(p,k,x,y,col='#fff',al=0,max=286,sc=1){const s=$(k),w=width(s)*sc;if(w>max)over.push(`${L?'en':'ja'} ${k}: ${w}>${max}`);
+ const d=document.createElement('div');d.className='t';d.style.cssText=`left:${al==1?x-w/2:al==2?x-w:x}px;top:${y}px;color:${col};transform:scale(${sc});transform-origin:0 0`;
+ for(const c of s){const e=document.createElement('span');e.className='c';e.style.width=W(c)+'px';e.textContent=c==' '?'\u00a0':c;d.append(e)}p.append(d)}
+function lines(p,k,x,y,col,max,al=0){let yy=y;const out=[];for(const para of $(k).split('\n')){let row='';for(const c of L?para.split(/(?<= )/):[...para]){if(width(row+c)>max){out.push(row);row=c}else row+=c}out.push(row)}for(const r of out){text(p,r,x,yy,col,al,max);yy+=11}return out.length}
+function btn(p,k,x,y,w,on=true,foc=false,h=20){const d=box(p,x,y,w,h,on?'linear-gradient(#8b8b8b,#6a6a6a)':'#2c2c2c',foc?'#fff':'#000');text(p,k,x+w/2,y+(h-8)/2,on?'#fff':'#a0a0a0',1,w-8);return d}
+const G='#a0a0a0',E='#e0e0e0',Y='#ffe600',R='#ff8080',SEL='#1f5fa8',LIST='rgba(0,0,0,.55)',ED='#50565e';
+function panel(g,tab){box(g,0,0,320,240,'rgba(0,0,0,.5)');const p=box(g,10,7,300,226,'#202428');p.style.outline='1px solid '+ED;p.style.outlineOffset='-1px';
+ if(tab){text(p,'title',150,7,'#fff',1);['t1','t2','t3'].forEach((k,i)=>{const x=7+96*i,s=tab==i+1;box(p,x,19,94,16,s?SEL:'#33393f',s?'#fff':'#8a9199');text(p,k,x+47,23,s?'#fff':E,1,86)});btn(p,'finish',100,199,100)}return p}
+function radio(p,sel,counts,on=true){text(p,'range',7,42,E);text(p,'ow',293,42,G,2);box(p,7,53,286,44,LIST,ED);
+ ['r1','r2','r3'].forEach((k,i)=>{const y=54+14*i,s=sel==i;if(s)box(p,8,y,284,14,SEL,'#fff');box(p,12,y+3,8,8,'none',s?'#fff':G).style.borderRadius='4px';if(s)box(p,14,y+5,4,4,'#fff').style.borderRadius='1px';text(p,k,25,y+3,'#fff');text(p,L?String(counts[i]):counts[i]+'件',288,y+3,s?E:G,2)});
+ btn(p,'pick',7,101,141,on);text(p,'pickh',152,107,G,0,141)}
+function exp(g,{sel=0,c=[12,38,0],b='go',on=true,msg,mc}={}){const p=panel(g,1);radio(p,sel,c,b!='busy');text(p,'n1',7,126,G);text(p,'n2',7,137,G);btn(p,b,7,150,286,on);if(msg)lines(p,msg,7,176,mc,286)}
+function imp(g,{v='',hint='ch',hc=G,pv,ok,wrong}={}){const p=panel(g,2);text(p,'code',7,42,E);box(p,7,53,174,20,'#000',v?G:'#fff');text(p,v||'_',11,59,'#fff');btn(p,'look',186,53,107,!!v);lines(p,hint,7,77,hc,286);
+ box(p,7,98,286,60,LIST,ED);
+ if(ok){text(p,'idone',150,114,'#fff',1);text(p,'und2',150,130,G,1,278);btn(p,'undo',7,161,141);btn(p,'other',152,161,141);return}
+ if(!pv){text(p,'e1',150,117,G,1,278);text(p,'e2',150,130,G,1,278);btn(p,'imp0',7,161,286,false);return}
+ text(p,'p1',12,102,'#fff',0,276);text(p,wrong?'p2x':'p2',12,113,wrong?Y:'#fff',0,276);text(p,'p3',12,124,'#fff',0,276);text(p,'p4',12,135,'#fff',0,276);text(p,wrong?'p5x':'p5',12,146,wrong?Y:G,0,276);
+ btn(p,'imp',7,161,286,!wrong);if(!wrong)text(p,'und',7,185,G)}
+function codes(g,mode){const p=panel(g,3);text(p,'mine',7,42,E);if(!mode)text(p,'until',293,42,G,2);box(p,7,53,286,86,LIST,ED);
+ if(mode=='empty'){text(p,'em1',150,84,'#fff',1);text(p,'em2',150,98,G,1,278);btn(p,'toex',7,167,286);return}
+ if(mode=='broken'){text(p,'br1',150,84,R,1);text(p,'br2',150,98,G,1,278);text(p,'br3',7,143,Y);btn(p,'reset',7,167,286);return}
+ [['K7QX-M2PD','ow',12,'2027-06-20'],['R4TN-8WHC','nether',38,'2027-06-02'],['9BFE-V6KA','ow',140,'2027-05-11']].forEach((r,i)=>{const y=54+14*i;if(!i)box(p,8,y,284,14,SEL,'#fff');text(p,r[0],12,y+3);const col=i?G:E;text(p,r[1],76,y+3,col,0,82);text(p,L?r[2]+' notes':r[2]+'件',212,y+3,col,2);text(p,r[3],281,y+3,col,2)});
+ btn(p,'copy',7,167,141);btn(p,'del',152,167,141)}
+function band(g,y=44){return box(g,28,y,256,41,'rgba(16,20,24,.8)','rgba(255,255,255,.2)')}
+function results(g,ks,max){const p=box(g,0,0,320,240,'#202428');let y=6;for(const k of ks){const n=lines(p,k,17,y,/f_(gone|deleted)|^h_(exported|imported|undone)/.test(k)?'#fff':/f_(record|ledger)/.test(k)?Y:/loading/.test(k)?G:R,max);if(n>(max==190?1:2))over.push(k+' '+n+'行');y+=11*n+5}}
+const F=[
+['メニューの2番目に「共有…」',g=>{const b=band(g);for(let i=0;i<10;i++)box(b,3+22*i,3,18,18,i==9?'#2e7dd7':'#3d4349','#8f959c');const m=box(g,108,87,150,34,'#202428',ED);text(m,'menu_nb',5,5);text(m,'資源ワールド',144,5,G,2,80);box(m,0,16,148,14,'rgba(255,255,255,.12)');text(m,'menu',5,19)}],
+['書き出す：通常',g=>exp(g)],
+['書き出す：この範囲に0件',g=>exp(g,{c:[0,38,0],b:'go0',on:false,msg:'none',mc:Y})],
+['書き出す：件数の上限を超えた',g=>exp(g,{sel:1,c:[12,2341,0],b:L?'Export (2341)':'書き出す（2341件）',on:false,msg:'many',mc:R})],
+['書き出す：通信中',g=>exp(g,{b:'busy',on:false,msg:'wait',mc:G})],
+['書き出す：つながらない',g=>exp(g,{msg:'net',mc:R})],
+['初めて書き出す時の同意',g=>{const p=panel(g);text(p,'c0',150,7,'#fff',1);text(p,'host',150,19,G,1);let y=33;for(let i=1;i<=5;i++){text(p,'c'+i,7,y,E,0,66);for(const r of $('c'+i+'v').split('\n')){text(p,r,77,y,'#fff',0,216);y+=11}y+=4}text(p,'cw',7,154,Y);text(p,'co',7,165,G);btn(p,'agree',7,199,141);btn(p,'cancel',152,199,141)}],
+['書き出した後（コピーを押した直後）',g=>{const p=panel(g,1);text(p,'done',150,42,'#fff',1);box(p,7,54,286,38,LIST,'#fff');text(p,'K7QX-M2PD',150,65,'#fff',1,280,2);btn(p,'copy',7,98,141,true,true);btn(p,'again',152,98,141);text(p,'copied',7,123,'#fff');text(p,'d1',7,142,G);text(p,'d2',7,153,G);text(p,'n2',7,164,G)}],
+['地図でメモを選ぶ',g=>{const b=band(g);text(b,'s0',6,7);[['s1',3],['s2',87],['s3',171]].forEach(([k,x])=>btn(b,k,x,21,80,true,false,17));const w=width($('sh'));if(w>190)over.push('hint '+w);box(g,29,86,w+4,12,'rgba(16,20,24,.9)');text(g,'sh',31,88);
+ [[110,120,70,40,1],[200,150,50,30,1],[60,180,60,34,0],[230,110,40,20,1]].forEach(([x,y,w,h,s])=>{box(g,x,y,w,h,'rgba(255,90,60,.3)','#ff5a3c',2);if(s){box(g,x-3,y-3,w+6,h+6,'none','#000',3);box(g,x-2,y-2,w+4,h+4,'none','#fff',1);const k=box(g,x-7,y-7,11,11,SEL,'#fff');for(const[a,c]of[[2,4],[3,5],[4,4],[5,3],[6,2]])box(k,a-.5,c-.5,1.5,1.5,'#fff')}})}],
+['取り込む：最初',g=>imp(g)],
+['取り込む：コードが無い',g=>imp(g,{v:'K7QX-M2PF',hint:'nf',hc:R})],
+['取り込む：下見',g=>imp(g,{v:'K7QX-M2PD',pv:1})],
+['取り込む：ディメンションが違う',g=>imp(g,{v:'R4TN-8WHC',pv:1,wrong:1})],
+['取り込んだ後',g=>imp(g,{v:'K7QX-M2PD',ok:1})],
+['自分のコード',g=>codes(g)],
+['自分のコード：空',g=>codes(g,'empty')],
+['自分のコード：一覧が壊れている',g=>codes(g,'broken')],
+['消す前の確認（バニラの確認画面）',g=>{box(g,0,0,320,240,'rgba(0,0,0,.7)');text(g,'x0',160,62,'#fff',1);lines(g,'x1',160,84,'#fff',270,1);btn(g,'x3',5,152,150);btn(g,'cancel',165,152,150)}],
+['結果の行の文言（幅286・2行まで）1',g=>results(g,['f_large','f_rate','f_newer','f_bad','f_rejected','f_token','f_down','f_off','f_reply_in','f_reply_ex'],286)],
+['結果の行の文言 2',g=>results(g,['f_syntax','f_save','f_undo','f_record','f_ledger','f_reset','f_loading','f_gone','f_deleted'],286)],
+['地図の説明の行の文言（幅190）',g=>results(g,['h_exported','h_export_failed','h_imported','h_undone'],190)]
+];
+function draw(){const m=document.getElementById('m');m.replaceChildren();over.length=0;for(const[t,f]of F){const fig=document.createElement('figure'),c=document.createElement('figcaption'),g=document.createElement('div');c.textContent=t;g.className='g';fig.append(c,g);m.append(fig);f(g)}ja.setAttribute('aria-pressed',L==0);en.setAttribute('aria-pressed',L==1)}
+const ja=document.getElementById('ja'),en=document.getElementById('en');ja.onclick=()=>{L=0;draw()};en.onclick=()=>{L=1;draw()};draw();
+</script>
+</body>
+</html>
