@@ -593,6 +593,7 @@ public final class NotebookScreen extends Screen {
                 WidgetCompat.focus(this, renameEdit);
             }
         }
+        WidgetCompat.clearStaleFocus(this);
     }
 
     //? if >=1.21.11 {
@@ -841,13 +842,15 @@ public final class NotebookScreen extends Screen {
         renderPanelForeground(Gfx.of(g), mouseX, mouseY);
     }
     *///?} elif >=1.20 {
-    /*@Override
+    /*// 1.20.5 より前の Screen#render は背景を描かないので、ここで先に呼ぶ
+    @Override
     public void renderBackground(GuiGraphics g) {
         renderCurtainAndPanelBg(Gfx.of(g), 0f);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        renderBackground(g);
         super.render(g, mouseX, mouseY, partialTick);
         renderPanelForeground(Gfx.of(g), mouseX, mouseY);
     }
@@ -859,6 +862,7 @@ public final class NotebookScreen extends Screen {
 
     @Override
     public void render(PoseStack g, int mouseX, int mouseY, float partialTick) {
+        renderBackground(g);
         super.render(g, mouseX, mouseY, partialTick);
         renderPanelForeground(Gfx.of(g), mouseX, mouseY);
     }

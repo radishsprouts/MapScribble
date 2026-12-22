@@ -299,13 +299,15 @@ public final class NoteEditScreen extends Screen {
         renderPanelForeground(Gfx.of(g));
     }
     *///?} elif >=1.20 {
-    /*@Override
+    /*// 1.20.5 より前の Screen#render は背景を描かないので、ここで先に呼ぶ
+    @Override
     public void renderBackground(GuiGraphics g) {
         renderCurtainAndPanelBg(Gfx.of(g), 0f);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        renderBackground(g);
         super.render(g, mouseX, mouseY, partialTick);
         renderPanelForeground(Gfx.of(g));
     }
@@ -321,6 +323,15 @@ public final class NoteEditScreen extends Screen {
         renderBackground(g);
         super.render(g, mouseX, mouseY, partialTick);
         renderPanelForeground(Gfx.of(g));
+    }
+    *///?}
+
+    //? if <1.20 {
+    /*@Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        boolean handled = super.mouseClicked(mouseX, mouseY, button);
+        WidgetCompat.clearStaleFocus(this);
+        return handled;
     }
     *///?}
 

@@ -16,6 +16,12 @@
 - `config/mapscribble-ui.json` に `shareEndpoint`・`shareEnabled`・`shareConsentedEndpoint`・`shareConsentVersion` を追加
 - 共有画面・選択の帯・同意画面・失敗理由・地図の説明の行の文言（日本語・英語）
 
+### 修正
+
+- Minecraft 1.18.2・1.19.2・1.20.1 で、メモの保存先の画面の背景（暗幕とパネル）が描かれなかった。1.20.1 ではメモの編集画面も同じだった
+- Minecraft 1.18.2・1.19.2 で、別の部品をクリックしても前の部品に選択中の白い枠が残ることがあった
+- Minecraft 1.18.2 で、メモ帳の一覧の「［使用中］」の前の空白が四角い記号になることがあった
+
 ## [0.5.0] - 2026-12-22
 
 Minecraft 1.19.2 と 1.18.2 に対応しました（Fabric と Forge）。

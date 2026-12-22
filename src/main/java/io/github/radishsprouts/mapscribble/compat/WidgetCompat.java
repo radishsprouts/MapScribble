@@ -67,16 +67,38 @@ public final class WidgetCompat {
         //? if >=1.20 {
         screen.setFocused(target);
         //?} else {
-        /*GuiEventListener current = screen.getFocused();
-        if (current == target && (!(target instanceof AbstractWidget same) || same.isFocused())) {
-            return;
-        }
-        if (current instanceof AbstractWidget old && old.isFocused()) {
-            old.changeFocus(false);
-        }
-        screen.setFocused(target);
+        /*screen.setFocused(target);
+        clearStaleFocus(screen);
         if (target instanceof AbstractWidget next && !next.isFocused()) {
             next.changeFocus(true);
+        }
+        *///?}
+    }
+
+    /**
+     * 画面がフォーカス先として覚えている部品以外と、隠れている部品から、フォーカスの印を外す。
+     * 1.20 以降は画面が前の部品の印を外すので何もしない。1.19.2 以前は、クリックで別の部品へ移っても
+     * 前の部品の印が残り、{@code changeFocus} は隠れている・押せない部品の印を変えないため、ここで外す。
+     */
+    public static void clearStaleFocus(Screen screen) {
+        //? if <1.20 {
+        /*GuiEventListener current = screen.getFocused();
+        for (GuiEventListener child : screen.children()) {
+            if (!(child instanceof AbstractWidget widget) || !widget.isFocused()
+                    || (child == current && widget.visible)) {
+                continue;
+            }
+            if (widget instanceof net.minecraft.client.gui.components.EditBox box) {
+                box.setFocus(false);
+                continue;
+            }
+            boolean active = widget.active;
+            boolean visible = widget.visible;
+            widget.active = true;
+            widget.visible = true;
+            widget.changeFocus(false);
+            widget.active = active;
+            widget.visible = visible;
         }
         *///?}
     }

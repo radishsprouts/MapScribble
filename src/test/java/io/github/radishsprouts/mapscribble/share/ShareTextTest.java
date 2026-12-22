@@ -84,6 +84,8 @@ class ShareTextTest {
                 "mapscribble.msg.share_exported", "mapscribble.msg.share_export_failed",
                 "mapscribble.msg.share_imported", "mapscribble.msg.share_import_undone"
         };
+        // 全角空白は 1.18.2 の標準の文字に無く、四角い記号で出る
+        assertFalse(ja.toString().contains("\u3000"), "ja_jp に全角空白がある");
         for (String key : required) {
             assertTrue(ja.has(key), "ja_jp missing: " + key);
             assertTrue(en.has(key), "en_us missing: " + key);

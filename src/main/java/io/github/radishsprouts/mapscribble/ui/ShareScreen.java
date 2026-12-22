@@ -35,6 +35,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 *///?} else {
 /*import com.mojang.blaze3d.vertex.PoseStack;
 *///?}
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -42,6 +43,7 @@ import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 //? if >=1.21.11 {
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 //?}
 import net.minecraft.network.chat.Component;
 
@@ -74,6 +76,10 @@ public final class ShareScreen extends Screen {
     private boolean cleanedUp;
     private boolean ledgerLoaded;
     private boolean ledgerListening;
+    /** クリックの処理の最中か（{@link #moveFocus} が移し直しを予約するかの判断に使う）。 */
+    private boolean inMouseClick;
+    /** クリックの処理が終わった後に、もう一度フォーカスを移す先。 */
+    private AbstractWidget focusAfterClick;
     private final Runnable ledgerListener = this::onLedgerUpdated;
     private boolean parentFailed;
     /** 同意画面・確認画面へ一時的に移っている間だけ真（戻ってくるので後始末を走らせない）。 */
@@ -158,13 +164,13 @@ public final class ShareScreen extends Screen {
 
         exportTab = addRenderableWidget(new ShareTab(font, px + ShareLayout.tabX(0), py + ShareLayout.TAB_Y,
                 ShareLayout.TAB_WIDTH, ShareLayout.TAB_HEIGHT, Texts.tr("mapscribble.share.tab.export"),
-                () -> switchTab(ShareText.Tab.EXPORT, false)));
+                () -> switchTab(ShareText.Tab.EXPORT)));
         importTab = addRenderableWidget(new ShareTab(font, px + ShareLayout.tabX(1), py + ShareLayout.TAB_Y,
                 ShareLayout.TAB_WIDTH, ShareLayout.TAB_HEIGHT, Texts.tr("mapscribble.share.tab.import"),
-                () -> switchTab(ShareText.Tab.IMPORT, true)));
+                () -> switchTab(ShareText.Tab.IMPORT)));
         codesTab = addRenderableWidget(new ShareTab(font, px + ShareLayout.tabX(2), py + ShareLayout.TAB_Y,
                 ShareLayout.TAB_WIDTH, ShareLayout.TAB_HEIGHT, Texts.tr("mapscribble.share.tab.codes"),
-                () -> switchTab(ShareText.Tab.CODES, false)));
+                () -> switchTab(ShareText.Tab.CODES)));
 
         // 書き出すタブ
         scopeList = addRenderableWidget(new ShareScopeList(font, left, py + ShareLayout.SCOPE_Y,
@@ -231,7 +237,7 @@ public final class ShareScreen extends Screen {
                 Texts.tr("mapscribble.share.delete"), b -> askDeleteSelected()));
         emptyExportButton = addRenderableWidget(WidgetCompat.button(left, py + ShareLayout.CODES_BUTTON_Y,
                 ShareLayout.CONTENT_WIDTH, ShareLayout.BUTTON_HEIGHT,
-                Texts.tr("mapscribble.share.codes.empty.action"), b -> switchTab(ShareText.Tab.EXPORT, false)));
+                Texts.tr("mapscribble.share.codes.empty.action"), b -> switchTab(ShareText.Tab.EXPORT)));
         resetLedgerButton = addRenderableWidget(WidgetCompat.button(left, py + ShareLayout.CODES_BUTTON_Y,
                 ShareLayout.CONTENT_WIDTH, ShareLayout.BUTTON_HEIGHT,
                 Texts.tr("mapscribble.share.reset"), b -> askResetLedger()));
@@ -307,7 +313,7 @@ public final class ShareScreen extends Screen {
         });
     }
 
-    private void switchTab(ShareText.Tab next, boolean byMouseToImport) {
+    private void switchTab(ShareText.Tab next) {
         if (uiState.isBusy()) {
             return;
         }
@@ -317,10 +323,50 @@ public final class ShareScreen extends Screen {
         uiState.setImportBottomError(null);
         uiState.setCodesMessage(null);
         syncWidgets();
-        if (next == ShareText.Tab.IMPORT && byMouseToImport) {
-            WidgetCompat.focus(this, codeInput);
+        if (next == ShareText.Tab.IMPORT && inMouseClick) {
+            moveFocus(codeInput);
         }
     }
+
+    /** フォーカスを移す。クリックの処理の最中なら、バニラが押した部品へ移し直した後にもう一度移す。 */
+    private void moveFocus(AbstractWidget target) {
+        WidgetCompat.focus(this, target);
+        if (inMouseClick) {
+            focusAfterClick = target;
+        }
+    }
+
+    private void afterMouseClick() {
+        inMouseClick = false;
+        AbstractWidget target = focusAfterClick;
+        focusAfterClick = null;
+        if (target != null && target.visible) {
+            WidgetCompat.focus(this, target);
+        }
+        WidgetCompat.clearStaleFocus(this);
+    }
+
+    //? if >=1.21.11 {
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        inMouseClick = true;
+        try {
+            return super.mouseClicked(event, doubleClick);
+        } finally {
+            afterMouseClick();
+        }
+    }
+    //?} else {
+    /*@Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        inMouseClick = true;
+        try {
+            return super.mouseClicked(mouseX, mouseY, button);
+        } finally {
+            afterMouseClick();
+        }
+    }
+    *///?}
 
     private List<Memo> allMemos() {
         MemoRepository repo = controller == null ? null : controller.repository();
@@ -452,6 +498,7 @@ public final class ShareScreen extends Screen {
         }
 
         doneButton.active = true;
+        WidgetCompat.clearStaleFocus(this);
     }
 
     private boolean isSameDimension(String dimension) {
@@ -528,7 +575,7 @@ public final class ShareScreen extends Screen {
                 uiState.setExportMessage(null);
                 reloadLedger();
                 syncWidgets();
-                WidgetCompat.focus(this, copyExportedButton);
+                moveFocus(copyExportedButton);
             } else if (result.failure() == ShareFailure.CONTEXT_CHANGED) {
                 uiState.setExportMessage(null);
                 syncWidgets();
@@ -614,7 +661,7 @@ public final class ShareScreen extends Screen {
                 }
                 syncWidgets();
                 if (isSameDimension(preview.dimension()) && importButton.active) {
-                    WidgetCompat.focus(this, importButton);
+                    moveFocus(importButton);
                 }
             } else if (result.failure() == ShareFailure.CONTEXT_CHANGED) {
                 // 接続先やディメンションが替わった結果は表示せず、下見を捨てて入力状態へ戻す
@@ -646,7 +693,7 @@ public final class ShareScreen extends Screen {
             uiState.setImportBottomError(null);
             coordinator.setRememberedImportCode("");
             syncWidgets();
-            WidgetCompat.focus(this, importAgainButton);
+            moveFocus(importAgainButton);
         } else if (applied.failure() == ShareFailure.CONTEXT_CHANGED) {
             uiState.setPreview(null);
             uiState.setImportHint(null);
@@ -696,7 +743,7 @@ public final class ShareScreen extends Screen {
         uiState.setImportInput("");
         coordinator.setRememberedImportCode("");
         syncWidgets();
-        WidgetCompat.focus(this, codeInput);
+        moveFocus(codeInput);
     }
 
     // ---- 自分のコード操作 ----
@@ -985,13 +1032,15 @@ public final class ShareScreen extends Screen {
         drawFg(Gfx.of(g), mouseX, mouseY);
     }
     *///?} elif >=1.20 {
-    /*@Override
+    /*// 1.20.5 より前の Screen#render は背景を描かないので、ここで先に呼ぶ
+    @Override
     public void renderBackground(GuiGraphics g) {
         drawBg(Gfx.of(g), 0f);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        renderBackground(g);
         super.render(g, mouseX, mouseY, partialTick);
         drawFg(Gfx.of(g), mouseX, mouseY);
     }
@@ -1003,6 +1052,7 @@ public final class ShareScreen extends Screen {
 
     @Override
     public void render(PoseStack g, int mouseX, int mouseY, float partialTick) {
+        renderBackground(g);
         super.render(g, mouseX, mouseY, partialTick);
         drawFg(Gfx.of(g), mouseX, mouseY);
     }

@@ -54,7 +54,14 @@ public final class ShareUiState {
     }
 
     public void setTab(ShareText.Tab tab) {
-        this.tab = tab == null ? ShareText.Tab.EXPORT : tab;
+        ShareText.Tab next = tab == null ? ShareText.Tab.EXPORT : tab;
+        if (next == ShareText.Tab.CODES && this.tab != next) {
+            // 開いた時は最初の行（一番新しいコード）を選ぶ（設計書 4.6）
+            selectedCode = ledgerEntries.isEmpty() ? null : ledgerEntries.get(0).code();
+            lastSelectedIndex = 0;
+            codeScroll = 0;
+        }
+        this.tab = next;
     }
 
     public ShareText.ExportScope exportScope() {

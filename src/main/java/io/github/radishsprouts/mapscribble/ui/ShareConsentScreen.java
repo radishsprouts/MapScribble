@@ -142,13 +142,15 @@ public final class ShareConsentScreen extends Screen {
         drawFg(Gfx.of(g), mouseX, mouseY);
     }
     *///?} elif >=1.20 {
-    /*@Override
+    /*// 1.20.5 より前の Screen#render は背景を描かないので、ここで先に呼ぶ
+    @Override
     public void renderBackground(GuiGraphics g) {
         drawBg(Gfx.of(g), 0f);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        renderBackground(g);
         super.render(g, mouseX, mouseY, partialTick);
         drawFg(Gfx.of(g), mouseX, mouseY);
     }
@@ -160,6 +162,7 @@ public final class ShareConsentScreen extends Screen {
 
     @Override
     public void render(PoseStack g, int mouseX, int mouseY, float partialTick) {
+        renderBackground(g);
         super.render(g, mouseX, mouseY, partialTick);
         drawFg(Gfx.of(g), mouseX, mouseY);
     }

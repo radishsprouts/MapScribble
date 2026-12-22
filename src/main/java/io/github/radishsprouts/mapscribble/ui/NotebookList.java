@@ -309,7 +309,7 @@ public final class NotebookList extends WidgetBase {
     }
 
     private String fullName(Row row) {
-        return row.inUse() ? row.name() + "　" + inUseLabel : row.name();
+        return row.inUse() ? row.name() + "  " + inUseLabel : row.name();
     }
 
     /**
@@ -317,7 +317,7 @@ public final class NotebookList extends WidgetBase {
      * 収まらない時は名前の末尾を「…」で切る。列の位置は日付・件数の実際の幅から出す。
      */
     private String nameShown(Row row) {
-        String suffix = row.inUse() ? "　" + inUseLabel : "";
+        String suffix = row.inUse() ? "  " + inUseLabel : "";
         int maxWidth = NotebookLayout.nameMaxWidth(font.width(row.date()), font.width(row.count()));
         int room = maxWidth - font.width(suffix);
         String name = NotebookPanel.ellipsize(row.name(), Math.max(0, room), font::width);

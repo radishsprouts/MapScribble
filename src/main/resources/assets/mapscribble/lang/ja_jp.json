@@ -224,7 +224,7 @@
   "mapscribble.share.consent.more": "くわしくは、MODの配布ページ「通信とデータの扱い」へ",
   "mapscribble.share.consent.more.custom": "くわしくは、送り先のサーバーの運営者へ",
   "mapscribble.share.code": "共有コード",
-  "mapscribble.share.code.hint": "例：K7QX-M2PD　小文字・ハイフン無しでも入れられます",
+  "mapscribble.share.code.hint": "例：K7QX-M2PD  小文字・ハイフン無しでも入れられます",
   "mapscribble.share.preview": "中身を見る",
   "mapscribble.share.preview.desc": "%s に接続して調べます（IPアドレスとコードが届きます）。まだ取り込みません",
   "mapscribble.share.preview.note": "押すと、IPアドレスとコードが共有サーバーに届きます",

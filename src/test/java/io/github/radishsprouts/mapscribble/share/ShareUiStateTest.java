@@ -48,6 +48,25 @@ class ShareUiStateTest {
     }
 
     @Test
+    void 自分のコードを開いた時は一番新しい行を選び_開いている間は選んだ行を保つ() {
+        ShareUiState ui = new ShareUiState();
+        ShareLedger.Entry e1 = entry("AAAA0001", 100);
+        ShareLedger.Entry e2 = entry("BBBB0002", 200);
+        ui.setLedgerState(new ShareCoordinator.LedgerState(ShareLedger.ReadStatus.OK, List.of(e1)));
+        ui.setLedgerState(new ShareCoordinator.LedgerState(ShareLedger.ReadStatus.OK, List.of(e2, e1)));
+        ui.setTab(ShareText.Tab.CODES);
+        assertEquals("BBBB0002", ui.selectedCode());
+
+        ui.setSelectedCode("AAAA0001");
+        ui.setTab(ShareText.Tab.CODES);
+        assertEquals("AAAA0001", ui.selectedCode());
+
+        ui.setTab(ShareText.Tab.EXPORT);
+        ui.setTab(ShareText.Tab.CODES);
+        assertEquals("BBBB0002", ui.selectedCode());
+    }
+
+    @Test
     void 共有から地図の選択モードを経て戻る往復で状態が残り_地図閉鎖では捨てる() {
         ShareSession.onDisconnect();
         Memo m = memo();
