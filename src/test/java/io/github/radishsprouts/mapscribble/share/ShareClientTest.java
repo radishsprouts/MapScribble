@@ -183,26 +183,23 @@ class ShareClientTest {
 
     @Test
     void 本文の途中で止まるサーバーも全体タイムアウトで打ち切る() {
+        java.util.concurrent.CompletableFuture<Void> release = new java.util.concurrent.CompletableFuture<>();
         server.createContext("/v1/shares/K7QXM2PD", ex -> {
             ex.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
             ex.sendResponseHeaders(200, 100);
             OutputStream out = ex.getResponseBody();
             out.write("{\"partial\":".getBytes(StandardCharsets.UTF_8));
             out.flush();
-            try {
-                Thread.sleep(800);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
+            release.join();
             ex.close();
         });
-        long startNs = System.nanoTime();
         ShareClient client = new ShareClient(Duration.ofMillis(150), 1024 * 1024);
-        ShareResult<ShareClient.FetchedShare> r = client.fetch(baseUrl, "K7QXM2PD").join();
-        long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
+        // サーバーは合図まで本文を止めたままなので、打ち切りが効かなければここで時間切れになる
+        ShareResult<ShareClient.FetchedShare> r = client.fetch(baseUrl, "K7QXM2PD")
+                .orTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+                .whenComplete((result, error) -> release.complete(null)).join();
         assertFalse(r.ok());
         assertEquals(ShareFailure.NETWORK, r.failure());
-        assertTrue(elapsedMs < 1000L, "elapsedMs=" + elapsedMs);
     }
 
     @Test

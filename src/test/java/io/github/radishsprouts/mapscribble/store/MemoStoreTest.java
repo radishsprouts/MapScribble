@@ -37,7 +37,12 @@ class MemoStoreTest {
             store.add(memo(i));
         }
         assertEquals(0, writes.get(), "変更の最中には書かない");
-        Thread.sleep(700);
+        long deadline = System.nanoTime() + 10_000_000_000L;
+        while (writes.get() == 0 && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        // 書いた後も少し待ち、2回目が来ないことを見る
+        Thread.sleep(300);
         assertEquals(1, writes.get());
         assertEquals(List.of(20), sizes);
         store.shutdown();

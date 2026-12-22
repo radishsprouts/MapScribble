@@ -145,6 +145,15 @@ class ShareCoordinatorTest {
         secondServer.stop(0);
     }
 
+    /** 非同期の処理が終わるのを、時間を決め打ちせずに待つ（負荷が高い時も落ちない）。 */
+    private static void awaitTrue(java.util.function.BooleanSupplier condition) {
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (!condition.getAsBoolean()) {
+            assertTrue(System.nanoTime() < deadline, "10秒待っても終わらない");
+            Thread.onSpinWait();
+        }
+    }
+
     private static Memo memo(String text, double x, double z) {
         return new Memo(UUID.randomUUID(), MemoKind.TEXT, List.of(new MapPoint(x, z)), 0xFF6E61, 2, 0.3f, text,
                 0.75f, true, Instant.parse("2026-10-20T01:02:03Z"), Instant.parse("2026-10-20T01:02:03Z"));
@@ -297,12 +306,9 @@ class ShareCoordinatorTest {
 
     @Test
     void 書き出し中に画面を閉じても背景通知へ届く() {
+        CompletableFuture<Void> gate = new CompletableFuture<>();
         server.createContext("/v1/shares", ex -> {
-            try {
-                Thread.sleep(120);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
+            gate.join();
             send(ex, 201, "{\"code\":\"K7QXM2PD\",\"deleteToken\":\"tok\",\"memoCount\":1,\"createdAt\":1,\"expiresAt\":2}");
         });
         CompletableFuture<ShareCoordinator.ExportOutcome> bg = new CompletableFuture<>();
@@ -323,6 +329,7 @@ class ShareCoordinatorTest {
         coordinator.exportMemos(List.of(memo("a", 0, 0)), "minecraft:overworld", scope,
                 res -> screenCallback.set(true));
         scope.close();
+        gate.complete(null);
 
         assertEquals("K7QXM2PD", bg.join().entry().code());
         assertFalse(screenCallback.get());
@@ -367,12 +374,9 @@ class ShareCoordinatorTest {
     void 通信中に画面を閉じた結果はonDoneを呼ばず_ディメンション変更はCONTEXT_CHANGEDで返す() {
         Memo m1 = memo("村", 10, 20);
         String payload = ShareFormat.toJson("minecraft:overworld", "0.6.0", List.of(m1));
+        AtomicReference<CompletableFuture<Void>> gate = new AtomicReference<>(new CompletableFuture<>());
         server.createContext("/v1/shares/K7QXM2PD", ex -> {
-            try {
-                Thread.sleep(150);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
+            gate.get().join();
             send(ex, 200, "{\"code\":\"K7QXM2PD\",\"memoCount\":1,\"createdAt\":1,\"expiresAt\":2,\"payload\":"
                     + payload + "}");
         });
@@ -380,22 +384,20 @@ class ShareCoordinatorTest {
         // 閉じた scope の onDone は呼ばない（次の画面の busy を解かない）
         ShareCoordinator.Scope closing = coordinator.newScope();
         AtomicBoolean closedCalled = new AtomicBoolean();
-        CompletableFuture<Void> closedDone = new CompletableFuture<>();
+        int before = mainThreadCalls.get();
         coordinator.previewImport("K7QXM2PD", closing, res -> closedCalled.set(true));
         closing.close();
-        try {
-            Thread.sleep(260);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+        gate.get().complete(null);
+        awaitTrue(() -> mainThreadCalls.get() > before);
         assertFalse(closedCalled.get());
-        closedDone.complete(null);
 
         // ディメンション変化は開いたままの画面へ CONTEXT_CHANGED で返す
+        gate.set(new CompletableFuture<>());
         ShareCoordinator.Scope open = coordinator.newScope();
         CompletableFuture<ShareResult<ShareCoordinator.ImportPreview>> r2 = new CompletableFuture<>();
         coordinator.previewImport("K7QXM2PD", open, r2::complete);
         context.set(new ShareCoordinator.ShareContext("world-a", "minecraft:the_nether", 1L, true));
+        gate.get().complete(null);
         assertEquals(ShareFailure.CONTEXT_CHANGED, r2.join().failure());
         assertTrue(repo.list.isEmpty());
     }
@@ -403,16 +405,13 @@ class ShareCoordinatorTest {
     @Test
     void 書き出し進行中フラグと台帳リスナーと閉じた後の削除が動く() {
         CompletableFuture<Void> gate = new CompletableFuture<>();
+        CompletableFuture<Void> deleteGate = new CompletableFuture<>();
         server.createContext("/v1/shares", ex -> {
             if ("POST".equals(ex.getRequestMethod())) {
                 gate.join();
                 send(ex, 201, "{\"code\":\"K7QXM2PD\",\"deleteToken\":\"tok\",\"memoCount\":1,\"createdAt\":1,\"expiresAt\":2}");
             } else if ("DELETE".equals(ex.getRequestMethod())) {
-                try {
-                    Thread.sleep(100);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
+                deleteGate.join();
                 send(ex, 204, null);
             }
         });
@@ -436,13 +435,11 @@ class ShareCoordinatorTest {
         // 削除中に画面を閉じても onDone は呼ばず台帳から外す
         ShareCoordinator.Scope s2 = coordinator.newScope();
         AtomicBoolean deleteCallback = new AtomicBoolean();
+        int eventsBeforeDelete = ledgerEvents.get();
         coordinator.deleteShare("K7QXM2PD", s2, r -> deleteCallback.set(true));
         s2.close();
-        try {
-            Thread.sleep(220);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+        deleteGate.complete(null);
+        awaitTrue(() -> ledgerEvents.get() > eventsBeforeDelete);
         assertFalse(deleteCallback.get());
         assertTrue(ledger.list().isEmpty());
     }
