@@ -2,6 +2,20 @@
 
 English version of [CHANGELOG.md](CHANGELOG.md). The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The CurseForge changelog shows this file's section first, followed by the Japanese one.
 
+## [0.6.0] - 2026-12-22
+
+You can now share handwritten notes with other players using short share codes.
+
+### Added
+
+- "Share…" as the second item in the menu (also usable in singleplayer; setting `shareEnabled` to `false` in `config/mapscribble-ui.json` greys it out as "Off" and stops all network requests)
+- The Share Notes screen with three tabs (Export, Import, My Codes). Opening the screen or switching tabs makes no network requests; requests only happen when you press Export, Preview or Delete
+- Export: choose "Visible on the map", "All in this dimension" or "Picked notes" to create a share code (`K7QX-M2PD`). "Pick on Map…" returns to the map with a pick band so you can toggle notes by clicking or add them with a drag box. The first export (or after changing the endpoint or consent text version) shows a consent screen before sending. Closing the screen while exporting keeps the request running and reports the result on the hint line
+- Import: accepts lowercase, missing hyphens, full-width letters/digits and spaces, normalizes to `K7QX-M2PD`, and previews note counts by type, dimension, area and target before importing. Codes from another dimension cannot be imported until you go there, and the entered code is remembered until you disconnect. Imports are all-or-nothing and can be undone (and redone) in one step from the screen or with Ctrl+Z on the map
+- My Codes: stores exported codes (including the endpoint used and deletion key) in `mapscribble/shares.json`, sorted newest first, with copy and confirmed delete. Delete requests go to the endpoint stored for that code. While the ledger is unreadable, exporting is blocked and the file is never overwritten automatically; "Start a New List…" renames it to `shares.json.broken-<timestamp>` and starts empty. Codes that failed to save to disk remain visible and deletable until you close the game
+- Added `shareEndpoint`, `shareEnabled`, `shareConsentedEndpoint` and `shareConsentVersion` to `config/mapscribble-ui.json`
+- Texts for the Share Notes screen, pick band, consent screen, errors and map hint notices (Japanese and English)
+
 ## [0.5.0] - 2026-12-22
 
 Added support for Minecraft 1.19.2 and 1.18.2 (Fabric and Forge).

@@ -11,6 +11,9 @@ import io.github.radishsprouts.mapscribble.draw.DrawingState;
 import io.github.radishsprouts.mapscribble.draw.Tool;
 import io.github.radishsprouts.mapscribble.model.Memo;
 import io.github.radishsprouts.mapscribble.model.MemoKind;
+import io.github.radishsprouts.mapscribble.share.SharePickState;
+import io.github.radishsprouts.mapscribble.share.ShareSession;
+import io.github.radishsprouts.mapscribble.share.ShareText;
 import io.github.radishsprouts.mapscribble.store.MemoRepository;
 import io.github.radishsprouts.mapscribble.store.NotebookAccess;
 import java.nio.file.Path;
@@ -61,7 +64,10 @@ public final class ScribbleUi {
 
         // メニューを開いている間は、画面のどこも「帯の上」として扱い、地図に描かない・地図を動かさない
         state.setBandHitTest((x, y) -> state.isModeOn()
-                && (menu.isOpen() || BandLayout.contains(x, y, state.bandX(), state.bandY())));
+                && (menu.isOpen()
+                || (ShareSession.pickState().isActive()
+                ? SharePickBand.contains(x, y, state.bandX(), state.bandY())
+                : BandLayout.contains(x, y, state.bandX(), state.bandY()))));
         band.setMenuButtonHandler(this::toggleMenu);
         state.setNoticeHandler(key -> notice.push(key, nowMs()));
         state.setDraftHandler(this::openNew);
@@ -125,6 +131,10 @@ public final class ScribbleUi {
 
     private void onStateChanged() {
         if (!state.isModeOn()) {
+            SharePickState pick = ShareSession.pickState();
+            if (pick.isActive()) {
+                pick.cancel();
+            }
             controller.cancelStroke();
             loadFailed = false;
             band.release();
@@ -157,6 +167,13 @@ public final class ScribbleUi {
 
         band.drag(mouseX, mouseY, screenW, screenH);
         keepBandOnScreen(screenW, screenH);
+        SharePickState pick = ShareSession.pickState();
+        if (pick.isActive()) {
+            MemoRepository repo = controller.repository();
+            pick.prune(repo == null ? List.of() : repo.memos());
+            SharePickBand.render(g, mc.font, state.bandX(), state.bandY(), screenH, mouseX, mouseY, pick.count());
+            return;
+        }
         long now = nowMs();
         MemoRepository repo = controller.repository();
         if (repo != null) {
@@ -240,6 +257,27 @@ public final class ScribbleUi {
             }
             return consumed;
         }
+        SharePickState pick = ShareSession.pickState();
+        if (pick.isActive()) {
+            if (!leftButton) {
+                return false;
+            }
+            int btn = SharePickBand.buttonAt(guiX, guiY, state.bandX(), state.bandY(), pick.count());
+            if (btn == 0) {
+                GuiCompat.playButtonClickSound();
+                finishPickMode();
+                return true;
+            } else if (btn == 1) {
+                GuiCompat.playButtonClickSound();
+                pick.clearAll();
+                return true;
+            } else if (btn == 2) {
+                GuiCompat.playButtonClickSound();
+                cancelPickMode();
+                return true;
+            }
+            return SharePickBand.contains(guiX, guiY, state.bandX(), state.bandY());
+        }
         return band.click(guiX, guiY, leftButton);
     }
 
@@ -266,8 +304,52 @@ public final class ScribbleUi {
                 note = "";
             }
         }
-        return List.of(new BandMenu.Item(Texts.tr("mapscribble.menu.notebooks"), note, available, tooltip,
-                () -> openNotebooks(access)));
+        boolean shareEnabled = state.shareSettings().enabled();
+        String shareNote = shareEnabled ? "" : I18n.get("mapscribble.menu.share.off");
+        Component shareTip = shareEnabled ? null : Texts.tr("mapscribble.share.off.desc");
+        return List.of(
+                new BandMenu.Item(Texts.tr("mapscribble.menu.notebooks"), note, available, tooltip,
+                        () -> openNotebooks(access)),
+                new BandMenu.Item(Texts.tr("mapscribble.menu.share"), shareNote, shareEnabled, shareTip,
+                        this::openShare));
+    }
+
+    /** 共有画面を開く（選択モードやメニューから呼ぶ）。 */
+    public void openShare() {
+        Screen parent = ScreenCompat.currentScreen();
+        if (parent == null || !state.shareSettings().enabled()) {
+            return;
+        }
+        ScreenCompat.setScreen(new ShareScreen(parent, controller, controller.fullscreenVisibleWorld(),
+                this::currentNotebookDisplayName, () -> notebookExtras.get().isLoading()));
+    }
+
+    /** 選択モードで「選び終える」・Enter が押された時に、選んだメモタブへ戻す。 */
+    public void finishPickMode() {
+        ShareSession.pickState().finish();
+        ShareSession.uiState().setTab(ShareText.Tab.EXPORT);
+        ShareSession.uiState().setExportScope(ShareText.ExportScope.PICKED);
+        openShare();
+    }
+
+    /** 選択モードで「やめる」・Esc が押された時に、選択を戻して共有画面へ戻す。 */
+    public void cancelPickMode() {
+        ShareSession.pickState().cancel();
+        ShareSession.uiState().setTab(ShareText.Tab.EXPORT);
+        openShare();
+    }
+
+    private String currentNotebookDisplayName() {
+        NotebookAccess access = notebooks.get();
+        if (access == null || !access.isAvailable()) {
+            return null;
+        }
+        NotebookAccess.State st = access.state();
+        int inUse = NotebookPanel.inUseIndex(st);
+        if (!NotebookPanel.isSplit(NotebookPanel.kindOf(st, false)) || inUse < 0) {
+            return null;
+        }
+        return NotebookNames.display(st.notebooks().get(inUse).name());
     }
 
     private void openNotebooks(NotebookAccess access) {
@@ -303,6 +385,25 @@ public final class ScribbleUi {
 
     //? if >=1.21.11 {
     public boolean onKey(KeyEvent event) {
+        if (state.isModeOn() && ShareSession.pickState().isActive()) {
+            if (ScribbleKeys.isToggle(event)) {
+                ShareSession.pickState().cancel();
+                state.toggleMode();
+                return true;
+            }
+            if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
+                finishPickMode();
+                return true;
+            }
+            if (event.key() == InputConstants.KEY_ESCAPE) {
+                cancelPickMode();
+                return true;
+            }
+            // 選択中は道具の切替キー・Ctrl+Z・Ctrl+Y を効かせない
+            return ScribbleKeys.toolFor(event) != null
+                    || (GuiCompat.isControlDown(event) && (event.key() == InputConstants.KEY_Z
+                    || event.key() == InputConstants.KEY_Y));
+        }
         if (state.isModeOn() && menu.isOpen()) {
             if (menu.key(event.key(), menuItems())) {
                 band.setMenuOpen(menu.isOpen());
@@ -346,6 +447,23 @@ public final class ScribbleUi {
     }
     //?} else {
     /*public boolean onKey(int keyCode, int scanCode, int modifiers) {
+        if (state.isModeOn() && ShareSession.pickState().isActive()) {
+            if (ScribbleKeys.isToggle(keyCode, scanCode)) {
+                ShareSession.pickState().cancel();
+                state.toggleMode();
+                return true;
+            }
+            if (keyCode == 257 || keyCode == 335) {
+                finishPickMode();
+                return true;
+            }
+            if (keyCode == 256) {
+                cancelPickMode();
+                return true;
+            }
+            return ScribbleKeys.toolFor(keyCode, scanCode) != null
+                    || (GuiCompat.isControlDown(modifiers) && (keyCode == 90 || keyCode == 89));
+        }
         if (state.isModeOn() && menu.isOpen()) {
             if (menu.key(keyCode, menuItems())) {
                 band.setMenuOpen(menu.isOpen());

@@ -1,5 +1,6 @@
 package io.github.radishsprouts.mapscribble.ui;
 
+import io.github.radishsprouts.mapscribble.share.ShareText;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Iterator;
@@ -35,7 +36,10 @@ public final class NoticeTimer {
             HintResolver.NOTICE_MOVED,
             HintResolver.NOTICE_MOVE_UNDONE,
             HintResolver.NOTICE_MOVE_FAILED,
-            HintResolver.NOTICE_JM010_IMPORTED);
+            HintResolver.NOTICE_JM010_IMPORTED,
+            ShareText.NOTICE_EXPORTED,
+            ShareText.NOTICE_EXPORT_FAILED,
+            ShareText.NOTICE_IMPORTED);
 
     /** 数え始めていない（帯が出てから数える）印。 */
     private static final long UNSET = Long.MIN_VALUE;

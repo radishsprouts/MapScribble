@@ -1,6 +1,7 @@
 package io.github.radishsprouts.mapscribble.ui;
 
 import io.github.radishsprouts.mapscribble.draw.Tool;
+import io.github.radishsprouts.mapscribble.share.ShareText;
 import java.util.List;
 import java.util.Locale;
 
@@ -81,11 +82,11 @@ public final class HintResolver {
         return new Line(hintKey(in.tool()), COLOR_WHITE);
     }
 
-    /** 一時のお知らせの文字色（設計書 3.9）。ワールドを見分けられない時は黄、移すのに失敗した時は赤系、ほかは白。 */
+    /** 一時のお知らせの文字色（設計書 3.9・6.5）。ワールドを見分けられない時は黄、失敗は赤系、ほかは白。 */
     public static int noticeColor(String key) {
         return switch (key) {
             case NOTICE_NO_WORLD_ID -> COLOR_WARNING;
-            case NOTICE_MOVE_FAILED -> COLOR_FAILURE;
+            case NOTICE_MOVE_FAILED, ShareText.NOTICE_EXPORT_FAILED -> COLOR_FAILURE;
             default -> COLOR_WHITE;
         };
     }

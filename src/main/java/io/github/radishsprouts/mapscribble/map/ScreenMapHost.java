@@ -14,10 +14,15 @@ import io.github.radishsprouts.mapscribble.draw.Tool;
 import io.github.radishsprouts.mapscribble.geom.Projection;
 import io.github.radishsprouts.mapscribble.geom.ToggleButtonPlacement;
 import io.github.radishsprouts.mapscribble.model.Memo;
+import io.github.radishsprouts.mapscribble.geom.Rect;
+import io.github.radishsprouts.mapscribble.share.SharePickState;
+import io.github.radishsprouts.mapscribble.share.ShareSession;
 import io.github.radishsprouts.mapscribble.store.MemoRepository;
 import io.github.radishsprouts.mapscribble.store.StoreSession;
 import io.github.radishsprouts.mapscribble.ui.BandLayout;
 import io.github.radishsprouts.mapscribble.ui.ScribbleUi;
+import io.github.radishsprouts.mapscribble.ui.SharePickLayer;
+import io.github.radishsprouts.mapscribble.ui.ShareScreen;
 import io.github.radishsprouts.mapscribble.ui.UiPrefs;
 import java.util.ArrayList;
 import java.util.List;
@@ -181,6 +186,11 @@ public final class ScreenMapHost {
             leftMouseDown = false;
             // 移動中に画面が閉じたら取り消す（保存しない）
             resetMove();
+            // 共有画面へ一時的に移る時以外は、選択とタブ記憶を捨てる
+            if (!(ScreenCompat.currentScreen() instanceof ShareScreen) && !ShareSession.pickState().isActive()) {
+                ShareSession.pickState().discardAll();
+                ShareSession.uiState().clearOnMapClose();
+            }
             adapter.onScreenClose(screen);
         }
     }
@@ -212,11 +222,17 @@ public final class ScreenMapHost {
         boolean following = movePhase == MovePhase.DRAGGING || movePhase == MovePhase.HELD;
 
         // ドラッグ移動の反映（物理ピクセルで計算）
+        SharePickState pickState = ShareSession.pickState();
         if (MidDragHandler.isDragging()) {
             MidDragHandler.onMouseMove(physX, physY, (dx, dy) -> adapter.scroll(screen, dx, dy));
         } else if (movePhase == MovePhase.PRESSED || movePhase == MovePhase.DRAGGING) {
             // ボタンを押している間は、地図がドラッグで動かないようにする
             adapter.suppressMapDrag(screen);
+        } else if (pickState.isActive()) {
+            if (leftMouseDown) {
+                pickState.onPointerMove(mouseX, mouseY, guiScale);
+                adapter.suppressMapDrag(screen);
+            }
         } else if (leftMouseDown && controller.state().isModeOn()) {
             adapter.suppressMapDrag(screen);
             if (controller.state().tool().isStrokeTool()) {
@@ -230,6 +246,12 @@ public final class ScreenMapHost {
         Object dim = adapter.currentDimension(screen);
         if (canvasRenderer != null) {
             canvasRenderer.render(gfx, proj, dim, guiScale);
+        }
+        if (pickState.isActive()) {
+            MemoRepository repo = controller.repository();
+            SharePickLayer.render(gfx, Minecraft.getInstance().font, proj,
+                    repo == null ? List.of() : repo.memos(), pickState,
+                    guiScale, screen.width, screen.height, controller.state().isTextVisible());
         }
 
         // ホバー中のメモ検索（消しゴム・編集用）
@@ -491,6 +513,13 @@ public final class ScreenMapHost {
             return false;
         }
 
+        if (ShareSession.pickState().isActive()) {
+            leftMouseDown = true;
+            ShareSession.pickState().onPointerDown(mouseX, mouseY);
+            adapter.suppressMapDrag(screen);
+            return true;
+        }
+
         Tool tool = state.tool();
         switch (tool) {
             case ENCLOSE:
@@ -598,6 +627,32 @@ public final class ScreenMapHost {
         leftMouseDown = false;
         if (scribbleUi != null) {
             scribbleUi.onMouseRelease(mouseX, mouseY, button);
+        }
+
+        SharePickState pickState = ShareSession.pickState();
+        if (controller != null && button == InputConstants.MOUSE_BUTTON_LEFT && pickState.isActive()) {
+            Projection proj = adapter.currentProjection(screen);
+            MemoRepository repo = controller.repository();
+            int guiScale = (int) Math.max(1.0, (double) Minecraft.getInstance().getWindow().getGuiScale());
+            double pressX = pickState.pressX();
+            double pressY = pickState.pressY();
+            boolean wasDrag = pickState.onPointerUp(mouseX, mouseY, guiScale);
+            if (proj != null && repo != null && repo.isAvailable()) {
+                if (wasDrag) {
+                    Rect worldRect = new Rect(
+                            proj.toWorldX(pressX * guiScale), proj.toWorldZ(pressY * guiScale),
+                            proj.toWorldX(mouseX * guiScale), proj.toWorldZ(mouseY * guiScale));
+                    pickState.addInRect(repo.memos(), worldRect);
+                } else if (!controller.state().isOverBand(mouseX, mouseY)) {
+                    Memo hit = HitTester.find(repo.memos(),
+                            proj.toWorldX(mouseX * guiScale), proj.toWorldZ(mouseY * guiScale),
+                            proj.pixelsToWorld(1.0), guiScale, TEXT_MEASURE, controller.state().isTextVisible());
+                    if (hit != null) {
+                        pickState.toggle(hit.id());
+                    }
+                }
+            }
+            return true;
         }
 
         if (controller != null && button == InputConstants.MOUSE_BUTTON_LEFT && controller.activeStroke() != null) {

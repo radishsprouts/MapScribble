@@ -158,8 +158,9 @@ public final class StoreSession {
             currentDimension = null;
             lastSeedHash = WorldIdentityCompat.UNKNOWN;
             manualSelection = null;
-            // 接続を離れたら、待っているお知らせは捨てる（前の接続先の「使うメモ帳：」を次の接続先で出さない）
+            // 接続を離れたら、待っているお知らせと共有の記憶は捨てる
             NoticeTimer.shared().clear();
+            ShareSession.onDisconnect();
             CONTROLLER.update(null, null);
             return;
         }
@@ -182,8 +183,9 @@ public final class StoreSession {
         // メモ帳が変わると鍵が変わるので、SessionController が「書き切る → 捨てる → 読み直す」を行う
         String notebookBefore = currentNotebookId();
         if (CONTROLLER.update(createKey(target, dimension), StoreSession::beforeOpen)) {
-            // 開き直すと元に戻すの履歴を捨てるので、「Ctrl+Z で戻せます」の知らせも捨てる（切り替えの知らせより先に）
+            // 開き直すと元に戻すの履歴を捨てるので、「Ctrl+Z で戻せます」の知らせと共有の選択も捨てる
             NoticeTimer.shared().discardUndoHints();
+            ShareSession.pickState().discardAll();
             announceIfNotebookChanged(notebookBefore);
             notifyNotebookListeners();
         }
@@ -354,8 +356,9 @@ public final class StoreSession {
         }
         String notebookBefore = currentNotebookId();
         if (CONTROLLER.update(createKey(target, dimension), StoreSession::beforeOpen)) {
-            // 開き直すと元に戻すの履歴を捨てるので、「Ctrl+Z で戻せます」の知らせも捨てる（切り替えの知らせより先に）
+            // 開き直すと元に戻すの履歴を捨てるので、「Ctrl+Z で戻せます」の知らせと共有の選択も捨てる
             NoticeTimer.shared().discardUndoHints();
+            ShareSession.pickState().discardAll();
             announceIfNotebookChanged(notebookBefore);
             notifyNotebookListeners();
         }

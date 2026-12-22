@@ -161,12 +161,21 @@ Forge・NeoForge の列は、その構成のビルドに使う Forge・NeoForge 
 - **文字だけの表示・非表示**: 囲み・線・文字メモの文字をすべて隠します（囲みの輪郭や線は残ります）。全画面マップとミニマップの両方に効きます
 - **メモ全体の表示・非表示**（目のボタン）: 自分のメモを地図に出す・隠すを切り替えます。隠している間も、囲み・線・文字は描けます（描くと表示に戻ります）
 
-### メニュー（メモの保存先）
+### メニュー（メモの保存先・共有）
 
-帯の上段のメニューのボタンを押すと、縦の一覧が開きます。今の項目は「保存先…」で、メモの保存先の画面（次の節）を開きます。
+帯の上段のメニューのボタンを押すと、縦の一覧が開きます。項目は「保存先…」と「共有…」です。
 
 - Esc を押すと、メニューだけが閉じます（手書きモードは終わりません）。メニューの外をクリックしても閉じ、そのクリックは地図には届きません
 - 「保存先…」は、マルチプレイの時だけ押せます。シングルプレイでは灰色で「このワールド専用」と出ます（シングルプレイのメモは、ワールドごとに分かれているためです）
+- 「共有…」はシングルプレイでも押せます（共有の画面を開きます。`config/mapscribble-ui.json` の `shareEnabled` が `false` の時は灰色で「オフ」と出て押せません）
+
+### 共有コードでメモを渡す・取り込む（0.6.0 から）
+
+メニューの「共有…」から開きます。画面を開く・タブを切り替えるだけでは通信しません。通信するのは「書き出す」「中身を見る」「消す」を押した時だけです。送るものや保存期間などは下の[通信とデータの扱い](#通信とデータの扱い)をご覧ください。
+
+- **書き出す**: 範囲（今見えている範囲／このディメンションの全部／選んだメモ）を選んで「書き出す」を押します。「地図でメモを選ぶ…」を押すと全画面マップに戻り、クリック（選択・解除）またはドラッグ枠（追加）でメモを選べます（Enter または「選び終える」で戻り、Esc または「やめる」で取り消します）。初めて書き出す時（または送り先・文言が変わった時）は、送信の前に同意画面が出ます。書き出した後は `K7QX-M2PD` の形で大きく表示され、「コードをコピー」でコピーできます
+- **取り込む**: 共有コードを入れて「中身を見る」を押すと、取り込む前に件数と内訳・ディメンション・範囲・入れる先を確かめられます（小文字・ハイフン無し・全角英数・空白も受け付けます）。コードのディメンションが今いる所と違う時は取り込めませんが、入れたコードは接続を離れるまで覚えています。取り込んだメモは、画面の「元に戻す」または地図での Ctrl+Z を1回押すと全件まとめて戻せます
+- **自分のコード**: この PC で書き出したコードの一覧（`<.minecraft>/mapscribble/shares.json`）です。コピーと削除（確認画面あり）ができます。削除は、そのコードを書き出した時の送り先へ送ります。ファイルが壊れて読めない間は書き出しを止め、自動で上書き・退避はしません（「一覧を作り直す…」で別名 `shares.json.broken-<日時>` へ残して空で始められます）
 
 ### ミニマップへの表示
 
@@ -384,7 +393,8 @@ MapScribble lets you draw handwritten notes on the fullscreen map of JourneyMap,
 - Turn on scribble mode with the pencil button: in the right column of the fullscreen map with JourneyMap's official plugin, or at the top right of the screen with Xaero's World Map and FTB Chunks. Tool keys are 1 to 5 (outline, line, text, eraser, edit), and Ctrl+Z / Ctrl+Y undo and redo. The mode-toggle key is unassigned by default (Controls, category MapScribble).
 - The pencil button that MapScribble draws itself (Xaero's World Map, FTB Chunks, JourneyMap without its official plugin) can be moved: drag it with the left button, or Shift+click it and click again to place it; right-click resets it, and Esc cancels a move. Releasing the button without moving still toggles scribble mode. The position is remembered per map mod as a distance from the nearest screen edge. The buttons in JourneyMap's right column cannot be moved.
 - The tool band can be dragged anywhere on the screen by its empty area, and remembers where you put it. The top row holds the five tools, undo / redo, a text-only visibility toggle, an overall visibility toggle, the menu button and the exit button. The bottom row changes with the selected tool (line width, fill opacity for outlines, text size, and ten colors). Note text can be up to 1000 characters. A hint line below the band shows what the selected tool does and short notices; it sits above the band when the band is near the bottom edge of the screen. UI texts are available in 10 languages.
-- The menu button opens a list with "Notebooks…" (multiplayer only; in singleplayer notes are already kept per world).
+- The menu button opens a list with "Notebooks…" (multiplayer only; in singleplayer notes are already kept per world) and "Share…" (since 0.6.0; also available in singleplayer unless `shareEnabled` is set to `false` in `config/mapscribble-ui.json`).
+- Share codes (0.6.0): export notes as a short code (visible on the map, all in this dimension, or picked directly on the map), preview and import codes (with single-step undo for all imported notes), and copy or delete codes you exported from My Codes (`<.minecraft>/mapscribble/shares.json`). MapScribble only connects when you press Export, Preview or Delete; see Network & Data below.
 - Notes are separated by the address you connected to, not by the map mod's own per-server folders. Since 0.4.0, on a proxy network (Velocity and the like), when the world seed hash of the same dimension changes within one connection, that address is split automatically: each backend server gets its own notebook (a folder `nb-…` under the address folder, recorded in `notebooks.json`). Ordinary servers and singleplayer behave as before. You can turn the split on or off, switch notebooks (with the list focused, Up / Down moves the cursor and Enter switches), create new ones and rename them on the Notebooks screen (menu button, "Notebooks…"). No notebook is ever deleted.
 - Your existing notes are not removed: notes saved before the split stay in the address folder and show up on every server there, and you can still edit them. On the Notebooks screen you can move them into the notebook in use ("Move all here (N)…", which moves only the pre-split notes of the current dimension, or "Move visible"); a `.before-split.bak` copy of the original file is kept the first time, and the move can be undone. If you go back to 0.3.0, the notes in the address folder are still shown; notes that live in notebooks are not visible in older versions (the files stay on disk).
 - Notes drawn in 0.1.0 (saved inside JourneyMap's data folder) are now imported when you first open the matching save location. If one address had two or more 0.1.0 folders, each is imported as its own notebook.

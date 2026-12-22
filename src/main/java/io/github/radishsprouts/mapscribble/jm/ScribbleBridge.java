@@ -12,14 +12,19 @@ import io.github.radishsprouts.mapscribble.draw.ScribbleSession;
 import io.github.radishsprouts.mapscribble.draw.Tool;
 import io.github.radishsprouts.mapscribble.geom.PointerUnits;
 import io.github.radishsprouts.mapscribble.geom.Projection;
+import io.github.radishsprouts.mapscribble.geom.Rect;
 import io.github.radishsprouts.mapscribble.map.MidDragHandler;
 import io.github.radishsprouts.mapscribble.map.PrimaryMapBridge;
 import io.github.radishsprouts.mapscribble.map.ScreenMapHost;
 import io.github.radishsprouts.mapscribble.model.Memo;
+import io.github.radishsprouts.mapscribble.share.SharePickState;
+import io.github.radishsprouts.mapscribble.share.ShareSession;
 import io.github.radishsprouts.mapscribble.store.MemoRepository;
 import io.github.radishsprouts.mapscribble.store.StoreSession;
 import io.github.radishsprouts.mapscribble.ui.BandLayout;
 import io.github.radishsprouts.mapscribble.ui.ScribbleUi;
+import io.github.radishsprouts.mapscribble.ui.SharePickLayer;
+import io.github.radishsprouts.mapscribble.ui.ShareScreen;
 import io.github.radishsprouts.mapscribble.ui.UiPrefs;
 import java.awt.geom.Point2D;
 import java.util.Collections;
@@ -318,6 +323,10 @@ public final class ScribbleBridge implements PrimaryMapBridge {
             MidDragHandler.reset();
             fullscreen = null;
             resetPointerUnits();
+            if (!(ScreenCompat.currentScreen() instanceof ShareScreen) && !ShareSession.pickState().isActive()) {
+                ShareSession.pickState().discardAll();
+                ShareSession.uiState().clearOnMapClose();
+            }
         }
     }
 
@@ -332,6 +341,16 @@ public final class ScribbleBridge implements PrimaryMapBridge {
         syncToggleButton();
         int mouseX = event.getMouseX();
         int mouseY = event.getMouseY();
+        if (ShareSession.pickState().isActive()) {
+            IFullscreen fs = event.getFullscreen();
+            Projection proj = MapProjection.of(fs);
+            int gs = MapProjection.guiScale();
+            ShareSession.pickState().onPointerMove(mouseX, mouseY, gs);
+            MemoRepository repo = controller.repository();
+            SharePickLayer.render(Gfx.of(event.getGraphics()), Minecraft.getInstance().font, proj,
+                    repo == null ? List.of() : repo.memos(), ShareSession.pickState(),
+                    gs, fs.getScreen().width, fs.getScreen().height, state.isTextVisible());
+        }
         ui.render(Gfx.of(event.getGraphics()), mouseX, mouseY, hoverMemo(event.getFullscreen(), mouseX, mouseY));
 
         // 中ボタンドラッグ中のスクロール追従
@@ -359,6 +378,15 @@ public final class ScribbleBridge implements PrimaryMapBridge {
         /*dedupeToggleButton(screen);
         renderer.render(gfx, fs);
         syncToggleButton();
+        if (ShareSession.pickState().isActive()) {
+            Projection proj = MapProjection.of(fs);
+            int gs = MapProjection.guiScale();
+            ShareSession.pickState().onPointerMove(mouseX, mouseY, gs);
+            MemoRepository repo = controller.repository();
+            SharePickLayer.render(gfx, Minecraft.getInstance().font, proj,
+                    repo == null ? List.of() : repo.memos(), ShareSession.pickState(),
+                    gs, screen.width, screen.height, state.isTextVisible());
+        }
         ui.render(gfx, mouseX, mouseY, hoverMemo(fs, mouseX, mouseY));
 
         // 中ボタンドラッグ中のスクロール追従
@@ -481,6 +509,11 @@ public final class ScribbleBridge implements PrimaryMapBridge {
         }
 
         if (event.getButton() != MOUSE_LEFT) {
+            return;
+        }
+        if (ShareSession.pickState().isActive()) {
+            ShareSession.pickState().onPointerDown(pos.x / guiScale, pos.y / guiScale);
+            cancel(event);
             return;
         }
         Projection projection = MapProjection.of(fs);
@@ -618,6 +651,12 @@ public final class ScribbleBridge implements PrimaryMapBridge {
             return;
         }
 
+        if (ShareSession.pickState().isActive()) {
+            ShareSession.pickState().onPointerMove(pos.x / guiScale, pos.y / guiScale, guiScale);
+            cancel(event);
+            return;
+        }
+
         if (!state.tool().isStrokeTool()) {
             return;
         }
@@ -655,6 +694,31 @@ public final class ScribbleBridge implements PrimaryMapBridge {
         ui.onMouseRelease(mouseX, mouseY, button);
         if (button == 2) {
             MidDragHandler.onMouseUp(2);
+            return true;
+        }
+        SharePickState pickState = ShareSession.pickState();
+        if (button == MOUSE_LEFT && pickState.isActive()) {
+            Projection projection = MapProjection.of(fs);
+            MemoRepository repo = controller.repository();
+            int guiScale = MapProjection.guiScale();
+            double pressX = pickState.pressX();
+            double pressY = pickState.pressY();
+            boolean wasDrag = pickState.onPointerUp(mouseX, mouseY, guiScale);
+            if (projection != null && repo != null && repo.isAvailable()) {
+                if (wasDrag) {
+                    Rect worldRect = new Rect(
+                            projection.toWorldX(pressX * guiScale), projection.toWorldZ(pressY * guiScale),
+                            projection.toWorldX(mouseX * guiScale), projection.toWorldZ(mouseY * guiScale));
+                    pickState.addInRect(repo.memos(), worldRect);
+                } else if (!state.isOverBand(mouseX, mouseY)) {
+                    Memo hit = HitTester.find(repo.memos(),
+                            projection.toWorldX(mouseX * guiScale), projection.toWorldZ(mouseY * guiScale),
+                            projection.pixelsToWorld(1.0), guiScale, measure, state.isTextVisible());
+                    if (hit != null) {
+                        pickState.toggle(hit.id());
+                    }
+                }
+            }
             return true;
         }
         if (button == MOUSE_LEFT && controller.activeStroke() != null) {

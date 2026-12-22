@@ -13,6 +13,7 @@ import io.github.radishsprouts.mapscribble.geom.ViewTransform;
 import io.github.radishsprouts.mapscribble.model.MapPoint;
 import io.github.radishsprouts.mapscribble.model.Memo;
 import io.github.radishsprouts.mapscribble.model.MemoKind;
+import io.github.radishsprouts.mapscribble.share.ShareSession;
 import io.github.radishsprouts.mapscribble.store.MemoRepository;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -126,7 +127,8 @@ public final class MapCanvasRenderer {
         frame++;
 
         MemoRepository repo = controller.repository();
-        List<Memo> memos = repo == null || !state.isVisible() ? List.of() : repo.memos();
+        boolean forceVisibleForPick = !mapFrame.minimapOnly() && ShareSession.pickState().isActive();
+        List<Memo> memos = repo == null || (!state.isVisible() && !forceVisibleForPick) ? List.of() : repo.memos();
 
         // 文字の表示切替: 囲み・線・文字メモのすべての文字が対象
         boolean showText = state.isTextVisible();
