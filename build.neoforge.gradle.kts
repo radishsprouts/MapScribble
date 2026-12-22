@@ -29,7 +29,7 @@ val javaVer = if (sc.eval(minecraftVersion, ">=26.1")) 25 else 21
 
 // JourneyMap API 2.0 系（journeymap.api.v2）の配布が無い構成（1.20.6 等）は jm_api_version を置かない。
 // その構成では v2 API を使う jm/ パッケージと compat/JmCompat.java をコンパイルから外す
-// （JourneyMap との連携は map/jm の JourneyMapLegacyAdapter がリフレクションで担うので、機能は落ちない）
+// （JourneyMap との連携は map/jm の JourneyMapLegacyAdapter が JourneyMap 本体のクラスを直接呼んで担うので、機能は落ちない）
 if (project.findProperty("jm_api_version") == null) {
     sourceSets.main {
         java {

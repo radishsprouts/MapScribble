@@ -33,7 +33,7 @@ val javaVer = if (sc.eval(minecraftVersion, ">=1.20.5")) 21 else 17
 
 // JourneyMap API 2.0 系（journeymap.api.v2）の配布が無い構成（1.20.6 等）は jm_api_version を置かない。
 // その構成では v2 API を使う jm/ パッケージと compat/JmCompat.java をコンパイルから外す
-// （JourneyMap との連携は map/jm の JourneyMapLegacyAdapter がリフレクションで担うので、機能は落ちない）
+// （JourneyMap との連携は map/jm の JourneyMapLegacyAdapter が JourneyMap 本体のクラスを直接呼んで担うので、機能は落ちない）
 val hasJmApi = project.findProperty("jm_api_version") != null
 if (!hasJmApi) {
     sourceSets.main {
@@ -57,6 +57,11 @@ repositories {
     maven("https://maven.ftb.dev/releases") {
         name = "FTB"
         content { includeGroup("dev.ftb.mods") }
+    }
+    // JourneyMap の旧 API（1.18.2・1.19.2 の開発用クライアントでだけ使う。下の jm_legacy_api_runtime）
+    maven("https://jm.gserv.me/repository/maven-public/") {
+        name = "JourneyMap"
+        content { includeModule("info.journeymap", "journeymap-api") }
     }
 }
 
@@ -82,6 +87,15 @@ dependencies {
     // JourneyMap 本体: 開発用クライアントでだけ読み込む（jar には入らない）。
     // jm_version は versions/<構成>/gradle.properties に置く。JourneyMap の配布が無い構成は置かず、この行を飛ばす
     project.findProperty("jm_version")?.let { "modLocalRuntime"("maven.modrinth:journeymap:$it") }
+
+    // JourneyMap 5.x の Fabric 版（1.18.2・1.19.2）は、API（journeymap.client.api）を jar の中（META-INF/jars/）に
+    // 同梱している。利用者の環境では Fabric Loader が同梱の jar を読むが、loom の開発用の実行は読まないので、
+    // JourneyMap 本体が API のクラスを見つけられずに落ちる。そこで同梱と同じ版の API を JourneyMap の maven から取り、
+    // 開発用クライアントでだけ読み込む（jar には入らない）。jm_legacy_api_runtime は versions/<構成>/gradle.properties に
+    // 日付入りの固定の版で置く（SNAPSHOT の最新に流されないように）
+    project.findProperty("jm_legacy_api_runtime")?.let {
+        "modLocalRuntime"("info.journeymap:journeymap-api:$it") { isTransitive = false }
+    }
 
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
