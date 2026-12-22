@@ -42,8 +42,12 @@ public final class DrawingController {
     record Edit(Memo before, Memo after) implements HistoryEntry {
     }
 
-    /** 履歴 1 件の型。メモの編集か、分ける前のメモをメモ帳へ移した操作。 */
-    sealed interface HistoryEntry permits Edit, Move {
+    /** 履歴 1 件の型。メモの編集か、複数件の追加か、分ける前のメモをメモ帳へ移した操作。 */
+    sealed interface HistoryEntry permits Edit, AddBatch, Move {
+    }
+
+    /** 複数件の追加を 1 回の元に戻す・やり直しにまとめる操作。 */
+    record AddBatch(UndoHistory.BatchAdd<Memo> batch) implements HistoryEntry {
     }
 
     /** 分ける前のメモを移した操作。元に戻すと逆向きに移す。 */
@@ -112,6 +116,26 @@ public final class DrawingController {
         }
         repo.add(memo);
         history.push(new Edit(null, memo));
+        state.setVisible(true);
+    }
+
+    /**
+     * 複数件のメモを追加し、1 つの「元に戻す」操作として履歴に積む。
+     * 空の一覧なら何もしない。取り消すと全件が消え、やり直すと全件が戻る。
+     */
+    public void addAll(List<Memo> memos) {
+        if (memos == null || memos.isEmpty()) {
+            return;
+        }
+        MemoRepository repo = editableRepository();
+        if (repo == null) {
+            return;
+        }
+        List<Memo> snapshot = List.copyOf(memos);
+        for (Memo memo : snapshot) {
+            repo.add(memo);
+        }
+        history.push(new AddBatch(new UndoHistory.BatchAdd<>(snapshot)));
         state.setVisible(true);
     }
 
@@ -200,6 +224,14 @@ public final class DrawingController {
             state.notice(NOTICE_MOVE_UNDONE);
             return true;
         }
+        if (entry instanceof AddBatch addBatch) {
+            List<Memo> items = addBatch.batch().items();
+            for (int i = items.size() - 1; i >= 0; i--) {
+                repo.remove(items.get(i).id());
+            }
+            state.notice(NOTICE_UNDONE);
+            return true;
+        }
         Edit edit = (Edit) entry;
         if (edit.before() == null) {
             repo.remove(edit.after().id());
@@ -232,6 +264,13 @@ public final class DrawingController {
                     state.notice(result.messageKey());
                 }
             });
+            state.notice(NOTICE_REDONE);
+            return true;
+        }
+        if (entry instanceof AddBatch addBatch) {
+            for (Memo memo : addBatch.batch().items()) {
+                repo.add(memo);
+            }
             state.notice(NOTICE_REDONE);
             return true;
         }

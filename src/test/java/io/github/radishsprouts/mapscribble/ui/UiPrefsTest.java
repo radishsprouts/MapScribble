@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.radishsprouts.mapscribble.draw.DrawingState;
 import io.github.radishsprouts.mapscribble.draw.Tool;
 import io.github.radishsprouts.mapscribble.geom.ToggleButtonPlacement;
+import io.github.radishsprouts.mapscribble.share.ShareSettings;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
@@ -157,6 +158,32 @@ class UiPrefsTest {
         UiPrefs.apply("{\"toggleButtons\":{\"xaero\":{\"right\":true,\"bottom\":false,\"dx\":99999999999,\"dy\":6}}}", s);
         assertEquals(Integer.MAX_VALUE, s.toggleButton("xaero").dx());
         assertEquals(0, ToggleButtonPlacement.resolveX(s.toggleButton("xaero"), 320));
+    }
+
+    @Test
+    void 共有設定を保存して読み直せる() {
+        DrawingState a = new DrawingState();
+        a.setShareSettings(new ShareSettings("https://example.com", false, true));
+        Path file = dir.resolve(UiPrefs.FILE_NAME);
+        assertTrue(UiPrefs.save(file, a));
+
+        DrawingState b = new DrawingState();
+        UiPrefs.load(file, b);
+        assertEquals("https://example.com", b.shareSettings().endpoint());
+        assertFalse(b.shareSettings().enabled());
+        assertTrue(b.shareSettings().consent());
+    }
+
+    @Test
+    void 古い設定ファイルや壊れた共有設定でも既定値で読める() {
+        DrawingState old = new DrawingState();
+        UiPrefs.apply("{\"tool\":\"LINE\",\"width\":2}", old);
+        assertEquals(ShareSettings.defaults(), old.shareSettings());
+
+        DrawingState broken = new DrawingState();
+        UiPrefs.apply("{\"shareEndpoint\":123,\"shareEnabled\":\"no\",\"shareConsent\":null,\"width\":3}", broken);
+        assertEquals(3, broken.width());
+        assertEquals(ShareSettings.defaults(), broken.shareSettings());
     }
 
     @Test

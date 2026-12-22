@@ -2,13 +2,21 @@ package io.github.radishsprouts.mapscribble.draw;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 
 /**
  * 取り消し・やり直しの履歴。上限を超えたら古いものから捨てる（メモリを増やし続けないため）。
  * 履歴に積むのは「どう変えたか」だけで、適用は呼び出し側が行う。
  */
 public final class UndoHistory<T> {
-    /** 履歴の上限。 */
+    /** 複数件の追加を 1 つの操作としてまとめる履歴要素。 */
+    public record BatchAdd<E>(List<E> items) {
+        public BatchAdd {
+            items = List.copyOf(items);
+        }
+    }
+
+    /** 上限。 */
     public static final int LIMIT = 100;
 
     private final int limit;

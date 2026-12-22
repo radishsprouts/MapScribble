@@ -2,6 +2,7 @@ package io.github.radishsprouts.mapscribble.draw;
 
 import io.github.radishsprouts.mapscribble.geom.ToggleButtonPlacement;
 import io.github.radishsprouts.mapscribble.model.Memo;
+import io.github.radishsprouts.mapscribble.share.ShareSettings;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -48,6 +49,7 @@ public final class DrawingState {
     private float fillOpacity = 0.30f;
     private float textScale = 0.75f;
     private boolean onMinimap = true;
+    private ShareSettings shareSettings = ShareSettings.defaults();
 
     private ScreenHit bandHitTest = (x, y) -> false;
     private Consumer<Draft> draftHandler;
@@ -204,6 +206,19 @@ public final class DrawingState {
 
     public void setOnMinimap(boolean onMinimap) {
         this.onMinimap = onMinimap;
+    }
+
+    public ShareSettings shareSettings() {
+        return shareSettings;
+    }
+
+    /** 共有設定を置き換える。変わった時だけ変更通知（設定保存）を出す。 */
+    public void setShareSettings(ShareSettings shareSettings) {
+        ShareSettings next = shareSettings == null ? ShareSettings.defaults() : shareSettings;
+        if (!Objects.equals(this.shareSettings, next)) {
+            this.shareSettings = next;
+            changed();
+        }
     }
 
     public void setBandHitTest(ScreenHit hit) {

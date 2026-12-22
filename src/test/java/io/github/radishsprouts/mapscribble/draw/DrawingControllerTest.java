@@ -96,6 +96,32 @@ class DrawingControllerTest {
     }
 
     @Test
+    void 複数件の追加は1回の元に戻すとやり直しで動く() {
+        Memo existing = memo("既存");
+        Memo m1 = memo("取込1");
+        Memo m2 = memo("取込2");
+        Memo m3 = memo("取込3");
+        controller.add(existing);
+        controller.addAll(List.of());
+        assertEquals(1, controller.historySize());
+
+        state.setVisible(false);
+        controller.addAll(List.of(m1, m2, m3));
+        assertTrue(state.isVisible());
+        assertEquals(4, repo.list.size());
+        assertEquals(2, controller.historySize());
+
+        assertTrue(controller.undo());
+        assertEquals(List.of(existing), repo.list);
+        assertTrue(controller.redo());
+        assertEquals(List.of(existing, m1, m2, m3), repo.list);
+
+        assertTrue(controller.undo());
+        assertTrue(controller.undo());
+        assertTrue(repo.list.isEmpty());
+    }
+
+    @Test
     void 変更は前の状態へ戻る() {
         Memo before = memo("前");
         controller.add(before);

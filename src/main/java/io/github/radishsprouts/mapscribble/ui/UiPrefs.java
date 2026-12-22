@@ -5,6 +5,7 @@ import com.google.gson.JsonParser;
 import io.github.radishsprouts.mapscribble.draw.DrawingState;
 import io.github.radishsprouts.mapscribble.draw.Tool;
 import io.github.radishsprouts.mapscribble.geom.ToggleButtonPlacement;
+import io.github.radishsprouts.mapscribble.share.ShareSettings;
 import io.github.radishsprouts.mapscribble.store.MemoFile;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -34,6 +35,10 @@ public final class UiPrefs {
         o.addProperty("textVisible", state.isTextVisible());
         o.addProperty("bandX", state.bandX());
         o.addProperty("bandY", state.bandY());
+        ShareSettings share = state.shareSettings();
+        o.addProperty("shareEndpoint", share.endpoint());
+        o.addProperty("shareEnabled", share.enabled());
+        o.addProperty("shareConsent", share.consent());
         // 動かした地図 MOD の切替ボタンだけ書く（動かしていなければキー自体を書かない）
         if (!state.toggleButtons().isEmpty()) {
             JsonObject buttons = new JsonObject();
@@ -114,7 +119,22 @@ public final class UiPrefs {
         if (isNumber(o, "bandX") && isNumber(o, "bandY")) {
             state.setBandPosition(o.get("bandX").getAsInt(), o.get("bandY").getAsInt());
         }
+        ShareSettings share = state.shareSettings();
+        if (isString(o, "shareEndpoint")) {
+            share = share.withEndpoint(o.get("shareEndpoint").getAsString());
+        }
+        if (isBoolean(o, "shareEnabled")) {
+            share = share.withEnabled(o.get("shareEnabled").getAsBoolean());
+        }
+        if (isBoolean(o, "shareConsent")) {
+            share = share.withConsent(o.get("shareConsent").getAsBoolean());
+        }
+        state.setShareSettings(share);
         applyToggleButtons(o, state);
+    }
+
+    private static boolean isString(JsonObject o, String key) {
+        return o.has(key) && o.get(key).isJsonPrimitive() && o.get(key).getAsJsonPrimitive().isString();
     }
 
     private static boolean isBoolean(JsonObject o, String key) {

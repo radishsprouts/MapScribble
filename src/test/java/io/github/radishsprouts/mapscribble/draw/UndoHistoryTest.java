@@ -78,4 +78,15 @@ class UndoHistoryTest {
         assertFalse(h.canUndo());
         assertFalse(h.canRedo());
     }
+
+    @Test
+    void BatchAddは複数件を1操作として保持する() {
+        UndoHistory<UndoHistory.BatchAdd<String>> h = new UndoHistory<>();
+        h.push(new UndoHistory.BatchAdd<>(java.util.List.of("a", "b", "c")));
+        assertEquals(1, h.undoSize());
+        assertEquals(java.util.List.of("a", "b", "c"), h.popUndo().items());
+        assertFalse(h.canUndo());
+        assertEquals(java.util.List.of("a", "b", "c"), h.popRedo().items());
+        assertEquals(1, h.undoSize());
+    }
 }

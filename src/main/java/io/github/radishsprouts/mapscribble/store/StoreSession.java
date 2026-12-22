@@ -3,6 +3,7 @@ package io.github.radishsprouts.mapscribble.store;
 import io.github.radishsprouts.mapscribble.MapScribble;
 import io.github.radishsprouts.mapscribble.compat.ScreenCompat;
 import io.github.radishsprouts.mapscribble.compat.WorldIdentityCompat;
+import io.github.radishsprouts.mapscribble.share.ShareSession;
 import io.github.radishsprouts.mapscribble.ui.HintResolver;
 import io.github.radishsprouts.mapscribble.ui.NotebookExtras;
 import io.github.radishsprouts.mapscribble.ui.NotebookNames;
@@ -50,6 +51,7 @@ public final class StoreSession {
     private static final SessionGate GATE = new SessionGate();
     /** 停止の書き切り。ローダーのイベントと JVM の終了フックのどちらから呼ばれても1回だけ。 */
     private static final OnceAction SHUTDOWN = new OnceAction(() -> {
+        ShareSession.shutdown();
         CONTROLLER.flush();
         STORE.shutdown();
     });
@@ -379,6 +381,17 @@ public final class StoreSession {
 
     static long currentSeedHash() {
         return lastSeedHash;
+    }
+
+    /** 今のディメンション ID。ワールド外なら null。 */
+    public static String currentDimensionId() {
+        return currentDimension == null ? null : ScreenCompat.dimensionId(currentDimension);
+    }
+
+    /** 今の保存先フォルダ（ワールド・サーバーの識別用）。ワールド外なら null。 */
+    public static Object currentSaveToken() {
+        Target t = currentTarget;
+        return t == null ? null : t.saveDir();
     }
 
     /** 今の書き込み先のメモ帳の id。直下なら null。 */

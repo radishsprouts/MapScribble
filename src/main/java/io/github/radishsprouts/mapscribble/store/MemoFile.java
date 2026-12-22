@@ -100,7 +100,8 @@ public final class MemoFile {
         }
     }
 
-    private static Memo memoFromJson(JsonObject o) {
+    /** メモ1件の JSON を {@link Memo} へ変換する。 */
+    public static Memo memoFromJson(JsonObject o) {
         List<MapPoint> points = new ArrayList<>();
         for (JsonElement p : o.getAsJsonArray("points")) {
             JsonArray xz = p.getAsJsonArray();
@@ -124,31 +125,36 @@ public final class MemoFile {
                 Instant.parse(o.get("updated").getAsString()));
     }
 
+    /** {@link Memo} 1件を JSON オブジェクトへ変換する（座標は小数第2位で丸める）。 */
+    public static JsonObject memoToJson(Memo m) {
+        JsonObject o = new JsonObject();
+        o.addProperty("id", m.id().toString());
+        o.addProperty("kind", m.kind().name());
+        JsonArray pts = new JsonArray();
+        for (MapPoint p : m.points()) {
+            JsonArray xz = new JsonArray();
+            xz.add(round2(p.x()));
+            xz.add(round2(p.z()));
+            pts.add(xz);
+        }
+        o.add("points", pts);
+        o.addProperty("color", String.format("#%06X", m.color() & 0xFFFFFF));
+        o.addProperty("width", m.width());
+        o.addProperty("fillOpacity", m.fillOpacity());
+        o.addProperty("text", m.text());
+        o.addProperty("textScale", m.textScale());
+        o.addProperty("onMinimap", m.onMinimap());
+        o.addProperty("created", m.created().toString());
+        o.addProperty("updated", m.updated().toString());
+        return o;
+    }
+
     public static String toJson(List<Memo> memos) {
         JsonObject root = new JsonObject();
         root.addProperty("format", FORMAT);
         JsonArray arr = new JsonArray();
         for (Memo m : memos) {
-            JsonObject o = new JsonObject();
-            o.addProperty("id", m.id().toString());
-            o.addProperty("kind", m.kind().name());
-            JsonArray pts = new JsonArray();
-            for (MapPoint p : m.points()) {
-                JsonArray xz = new JsonArray();
-                xz.add(round2(p.x()));
-                xz.add(round2(p.z()));
-                pts.add(xz);
-            }
-            o.add("points", pts);
-            o.addProperty("color", String.format("#%06X", m.color() & 0xFFFFFF));
-            o.addProperty("width", m.width());
-            o.addProperty("fillOpacity", m.fillOpacity());
-            o.addProperty("text", m.text());
-            o.addProperty("textScale", m.textScale());
-            o.addProperty("onMinimap", m.onMinimap());
-            o.addProperty("created", m.created().toString());
-            o.addProperty("updated", m.updated().toString());
-            arr.add(o);
+            arr.add(memoToJson(m));
         }
         root.add("memos", arr);
         return root.toString();
