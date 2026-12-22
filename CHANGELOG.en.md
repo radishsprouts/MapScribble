@@ -16,6 +16,13 @@ You can now share handwritten notes with other players using short share codes.
 - Added `shareEndpoint`, `shareEnabled`, `shareConsentedEndpoint` and `shareConsentVersion` to `config/mapscribble-ui.json`
 - Texts for the Share Notes screen, pick band, consent screen, errors and map hint notices (Japanese and English)
 
+### Fixed
+
+- Minecraft 1.18.2, 1.19.2 and 1.20.1: the background (dimming and panel) of the Notebooks screen was not drawn. On 1.20.1 the note editor had the same problem
+- Minecraft 1.18.2 and 1.19.2: the white focus outline could stay on the previous control after clicking another one
+- Minecraft 1.21.4 and older: the shapes of text behind a screen or menu could show through it
+- Minecraft 1.18.2: the space before "[In use]" in the notebook list appeared as a box
+
 ## [0.5.0] - 2026-12-22
 
 Added support for Minecraft 1.19.2 and 1.18.2 (Fabric and Forge).
