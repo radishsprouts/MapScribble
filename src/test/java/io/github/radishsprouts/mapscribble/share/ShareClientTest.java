@@ -182,6 +182,30 @@ class ShareClientTest {
     }
 
     @Test
+    void 本文の途中で止まるサーバーも全体タイムアウトで打ち切る() {
+        server.createContext("/v1/shares/K7QXM2PD", ex -> {
+            ex.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+            ex.sendResponseHeaders(200, 100);
+            OutputStream out = ex.getResponseBody();
+            out.write("{\"partial\":".getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            try {
+                Thread.sleep(800);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            ex.close();
+        });
+        long startNs = System.nanoTime();
+        ShareClient client = new ShareClient(Duration.ofMillis(150), 1024 * 1024);
+        ShareResult<ShareClient.FetchedShare> r = client.fetch(baseUrl, "K7QXM2PD").join();
+        long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
+        assertFalse(r.ok());
+        assertEquals(ShareFailure.NETWORK, r.failure());
+        assertTrue(elapsedMs < 1000L, "elapsedMs=" + elapsedMs);
+    }
+
+    @Test
     void 大きすぎる応答は打ち切ってTOO_LARGEになる() {
         String big = "x".repeat(4096);
         server.createContext("/v1/shares/K7QXM2PD", ex -> send(ex, 200, big));

@@ -1,5 +1,6 @@
 package io.github.radishsprouts.mapscribble.share;
 
+import io.github.radishsprouts.mapscribble.draw.DrawingController;
 import java.util.List;
 
 /**
@@ -35,11 +36,13 @@ public final class ShareUiState {
     private StatusMessage importHint;
     private StatusMessage importBottomError;
     private int importedCount;
+    private DrawingController.UndoToken importedToken;
     private boolean importUndone;
 
     private ShareLedger.ReadStatus ledgerStatus = ShareLedger.ReadStatus.MISSING;
     private List<ShareLedger.Entry> ledgerEntries = List.of();
     private String selectedCode;
+    private int lastSelectedIndex;
     private int codeScroll;
     private StatusMessage codesMessage;
 
@@ -118,6 +121,14 @@ public final class ShareUiState {
         this.importedCount = importedCount;
     }
 
+    public DrawingController.UndoToken importedToken() {
+        return importedToken;
+    }
+
+    public void setImportedToken(DrawingController.UndoToken importedToken) {
+        this.importedToken = importedToken;
+    }
+
     public boolean importUndone() {
         return importUndone;
     }
@@ -134,17 +145,32 @@ public final class ShareUiState {
         return ledgerEntries;
     }
 
+    /**
+     * 一覧を更新する。選択していた行が消えていた時は、同じ位置（無ければ最後）の行を選ぶ（設計書 4.6）。
+     */
     public void setLedgerState(ShareCoordinator.LedgerState state) {
         if (state == null) {
             return;
+        }
+        int prevIndex = indexOfCode(ledgerEntries, selectedCode);
+        if (prevIndex >= 0) {
+            lastSelectedIndex = prevIndex;
         }
         this.ledgerStatus = state.status();
         this.ledgerEntries = state.entries();
         if (ledgerEntries.isEmpty()) {
             selectedCode = null;
+            lastSelectedIndex = 0;
             codeScroll = 0;
-        } else if (selectedCode == null || ledgerEntries.stream().noneMatch(e -> e.code().equals(selectedCode))) {
-            selectedCode = ledgerEntries.get(0).code();
+            return;
+        }
+        int found = indexOfCode(ledgerEntries, selectedCode);
+        if (found >= 0) {
+            lastSelectedIndex = found;
+        } else {
+            int nextIndex = Math.max(0, Math.min(lastSelectedIndex, ledgerEntries.size() - 1));
+            selectedCode = ledgerEntries.get(nextIndex).code();
+            lastSelectedIndex = nextIndex;
         }
     }
 
@@ -154,6 +180,10 @@ public final class ShareUiState {
 
     public void setSelectedCode(String selectedCode) {
         this.selectedCode = selectedCode;
+        int idx = indexOfCode(ledgerEntries, selectedCode);
+        if (idx >= 0) {
+            lastSelectedIndex = idx;
+        }
     }
 
     public int codeScroll() {
@@ -193,6 +223,7 @@ public final class ShareUiState {
         importHint = null;
         importBottomError = null;
         importedCount = 0;
+        importedToken = null;
         importUndone = false;
         codesMessage = null;
         busy = false;
@@ -221,11 +252,25 @@ public final class ShareUiState {
         importHint = null;
         importBottomError = null;
         importedCount = 0;
+        importedToken = null;
         importUndone = false;
         codesMessage = null;
         selectedCode = null;
+        lastSelectedIndex = 0;
         codeScroll = 0;
         busy = false;
         busyAction = "";
+    }
+
+    private static int indexOfCode(List<ShareLedger.Entry> entries, String code) {
+        if (code == null) {
+            return -1;
+        }
+        for (int i = 0; i < entries.size(); i++) {
+            if (entries.get(i).code().equals(code)) {
+                return i;
+            }
+        }
+        return -1;
     }
 }

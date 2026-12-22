@@ -71,9 +71,12 @@ public final class ShareScreen extends Screen {
     private final Supplier<Boolean> loadingSupplier;
     private final ShareCoordinator.Scope scope;
     private boolean scopeClosed;
+    private boolean cleanedUp;
     private boolean ledgerLoaded;
+    private boolean ledgerListening;
+    private final Runnable ledgerListener = this::onLedgerUpdated;
     private boolean parentFailed;
-    /** 選択モード・同意画面・確認画面へ一時的に移っている間は、removed で scope を閉じない。 */
+    /** 同意画面・確認画面へ一時的に移っている間だけ真（戻ってくるので後始末を走らせない）。 */
     private boolean navigatingToChild;
     private boolean suppressInputClear;
 
@@ -115,10 +118,6 @@ public final class ShareScreen extends Screen {
     }
 
     private Role keptFocus = Role.NONE;
-    private boolean focusCopiedAfterExport;
-    private boolean focusImportAfterPreview;
-    private boolean focusAgainAfterImport;
-    private boolean focusCodeInputOnTab;
 
     public ShareScreen(Screen parent, DrawingController controller, Rect visibleSnapshot,
             Supplier<String> notebookNameSupplier, Supplier<Boolean> loadingSupplier) {
@@ -139,6 +138,12 @@ public final class ShareScreen extends Screen {
         this.notebookNameSupplier = notebookNameSupplier == null ? () -> null : notebookNameSupplier;
         this.loadingSupplier = loadingSupplier == null ? () -> false : loadingSupplier;
         this.scope = coordinator.newScope();
+        ShareSession.onOpeningNewScreen(this.scope, coordinator.rememberedImportCode());
+        if (coordinator.isExportInFlight()) {
+            this.uiState.setBusy(true, "export");
+            this.uiState.setExportMessage(new ShareUiState.StatusMessage("mapscribble.share.waiting",
+                    ShareUiState.MessageTone.PROGRESS));
+        }
     }
 
     @Override
@@ -232,12 +237,26 @@ public final class ShareScreen extends Screen {
                 ShareLayout.DONE_WIDTH, ShareLayout.BUTTON_HEIGHT,
                 Texts.tr("gui.done"), b -> closeScreen()));
 
+        if (!ledgerListening) {
+            ledgerListening = true;
+            coordinator.addLedgerListener(ledgerListener);
+        }
         if (!ledgerLoaded) {
             ledgerLoaded = true;
             reloadLedger();
         }
         syncWidgets();
-        restoreFocusAfterInit();
+        restoreFocusWithoutInitialFocus();
+    }
+
+    /**
+     * 引数なしの setInitialFocus を持たない版（1.20.1）でだけ、init() の末尾から復元する。
+     * >=1.20.5 では setInitialFocus() の上書きで復元する（NotebookScreen と同じ形）。
+     */
+    private void restoreFocusWithoutInitialFocus() {
+        //? if <1.20.5 {
+        /*restoreFocusAfterInit();
+        *///?}
     }
 
     //? if >=1.20.5 {
@@ -249,19 +268,7 @@ public final class ShareScreen extends Screen {
     //?}
 
     private void restoreFocusAfterInit() {
-        if (focusCopiedAfterExport) {
-            focusCopiedAfterExport = false;
-            WidgetCompat.focus(this, copyExportedButton);
-        } else if (focusImportAfterPreview) {
-            focusImportAfterPreview = false;
-            WidgetCompat.focus(this, importButton);
-        } else if (focusAgainAfterImport) {
-            focusAgainAfterImport = false;
-            WidgetCompat.focus(this, importAgainButton);
-        } else if (focusCodeInputOnTab) {
-            focusCodeInputOnTab = false;
-            WidgetCompat.focus(this, codeInput);
-        } else if (keptFocus != Role.NONE) {
+        if (keptFocus != Role.NONE) {
             Role role = keptFocus;
             keptFocus = Role.NONE;
             WidgetCompat.focus(this, widgetFor(role));
@@ -270,12 +277,19 @@ public final class ShareScreen extends Screen {
         }
     }
 
+    private void onLedgerUpdated() {
+        if (!scopeClosed) {
+            reloadLedger();
+        }
+    }
+
     private void reloadLedger() {
-        coordinator.listShares(state -> {
-            if (!scopeClosed) {
-                uiState.setLedgerState(state);
-                syncWidgets();
+        coordinator.listShares(scope, state -> {
+            if (scopeClosed) {
+                return;
             }
+            uiState.setLedgerState(state);
+            syncWidgets();
         });
     }
 
@@ -389,8 +403,9 @@ public final class ShareScreen extends Screen {
             }
             ShareCoordinator.ImportPreview preview = uiState.preview();
             if (hasImported) {
+                boolean canUndo = controller != null && controller.canUndoToken(uiState.importedToken());
                 undoImportButton.setMessage(Texts.tr("mapscribble.share.undo", ShareText.count(uiState.importedCount())));
-                undoImportButton.active = !busy && !isRepoBusy();
+                undoImportButton.active = !busy && !isRepoBusy() && canUndo;
                 importAgainButton.active = !busy;
             } else if (preview == null) {
                 importButton.setMessage(Texts.tr("mapscribble.share.import.plain"));
@@ -436,7 +451,9 @@ public final class ShareScreen extends Screen {
         if (uiState.isBusy()) {
             return;
         }
+        // 地図から戻った時に新しく ShareScreen を作るため、今の scope とリスナーは閉じ、タブと範囲だけ残す
         navigatingToChild = true;
+        detachAndCloseScope();
         pickState.begin(allMemos());
         ScreenCompat.setScreen(parent);
     }
@@ -487,24 +504,26 @@ public final class ShareScreen extends Screen {
                 ShareUiState.MessageTone.PROGRESS));
         syncWidgets();
         coordinator.exportMemos(targets, dim, scope, result -> {
+            if (scopeClosed) {
+                return;
+            }
             uiState.setBusy(false, "");
             if (result.ok()) {
                 ShareCoordinator.ExportOutcome outcome = result.value();
                 uiState.setExported(outcome);
                 uiState.setExportMessage(null);
                 reloadLedger();
-                if (!scopeClosed) {
-                    syncWidgets();
-                    WidgetCompat.focus(this, copyExportedButton);
-                }
+                syncWidgets();
+                WidgetCompat.focus(this, copyExportedButton);
+            } else if (result.failure() == ShareFailure.CONTEXT_CHANGED) {
+                uiState.setExportMessage(null);
+                syncWidgets();
             } else {
                 String key = ShareText.errorKey(ShareText.Operation.EXPORT, result.failure());
-                uiState.setExportMessage(new ShareUiState.StatusMessage(key,
+                uiState.setExportMessage(key == null ? null : new ShareUiState.StatusMessage(key,
                         result.failure() == ShareFailure.LEDGER_BROKEN
                                 ? ShareUiState.MessageTone.WARNING : ShareUiState.MessageTone.ERROR));
-                if (!scopeClosed) {
-                    syncWidgets();
-                }
+                syncWidgets();
             }
         });
     }
@@ -531,6 +550,7 @@ public final class ShareScreen extends Screen {
         uiState.setImportHint(null);
         uiState.setImportBottomError(null);
         uiState.setImportedCount(0);
+        uiState.setImportedToken(null);
         uiState.setImportUndone(false);
         syncWidgets();
     }
@@ -565,6 +585,9 @@ public final class ShareScreen extends Screen {
         syncWidgets();
 
         coordinator.previewImport(formatted, scope, result -> {
+            if (scopeClosed) {
+                return;
+            }
             uiState.setBusy(false, "");
             if (result.ok()) {
                 ShareCoordinator.ImportPreview preview = result.value();
@@ -575,18 +598,20 @@ public final class ShareScreen extends Screen {
                 } else {
                     coordinator.setRememberedImportCode("");
                 }
-                if (!scopeClosed) {
-                    syncWidgets();
-                    if (isSameDimension(preview.dimension()) && importButton.active) {
-                        WidgetCompat.focus(this, importButton);
-                    }
+                syncWidgets();
+                if (isSameDimension(preview.dimension()) && importButton.active) {
+                    WidgetCompat.focus(this, importButton);
                 }
+            } else if (result.failure() == ShareFailure.CONTEXT_CHANGED) {
+                // 接続先やディメンションが替わった結果は表示せず、下見を捨てて入力状態へ戻す
+                uiState.setPreview(null);
+                uiState.setImportHint(null);
+                syncWidgets();
             } else {
                 String key = ShareText.errorKey(ShareText.Operation.IMPORT, result.failure());
-                uiState.setImportHint(new ShareUiState.StatusMessage(key, ShareUiState.MessageTone.ERROR));
-                if (!scopeClosed) {
-                    syncWidgets();
-                }
+                uiState.setImportHint(key == null ? null : new ShareUiState.StatusMessage(key,
+                        ShareUiState.MessageTone.ERROR));
+                syncWidgets();
             }
         });
     }
@@ -602,14 +627,21 @@ public final class ShareScreen extends Screen {
         ShareResult<Integer> applied = coordinator.applyImport(preview, scope);
         if (applied.ok()) {
             uiState.setImportedCount(applied.value());
+            uiState.setImportedToken(ShareSession.consumeLastImportedToken());
             uiState.setImportUndone(false);
             uiState.setImportBottomError(null);
             coordinator.setRememberedImportCode("");
             syncWidgets();
             WidgetCompat.focus(this, importAgainButton);
+        } else if (applied.failure() == ShareFailure.CONTEXT_CHANGED) {
+            uiState.setPreview(null);
+            uiState.setImportHint(null);
+            uiState.setImportBottomError(null);
+            syncWidgets();
         } else {
             String key = ShareText.errorKey(ShareText.Operation.IMPORT, applied.failure());
-            uiState.setImportBottomError(new ShareUiState.StatusMessage(key, ShareUiState.MessageTone.ERROR));
+            uiState.setImportBottomError(key == null ? null : new ShareUiState.StatusMessage(key,
+                    ShareUiState.MessageTone.ERROR));
             syncWidgets();
         }
     }
@@ -618,9 +650,15 @@ public final class ShareScreen extends Screen {
         if (uiState.isBusy() || controller == null) {
             return;
         }
-        if (controller.undo()) {
+        DrawingController.UndoToken token = uiState.importedToken();
+        if (!controller.canUndoToken(token)) {
+            syncWidgets();
+            return;
+        }
+        if (controller.undoToken(token)) {
             uiState.setImportUndone(true);
             uiState.setImportedCount(0);
+            uiState.setImportedToken(null);
             uiState.setPreview(null);
             uiState.setImportBottomError(null);
             syncWidgets();
@@ -634,6 +672,7 @@ public final class ShareScreen extends Screen {
     private void onImportAgainPressed() {
         uiState.setPreview(null);
         uiState.setImportedCount(0);
+        uiState.setImportedToken(null);
         uiState.setImportUndone(false);
         uiState.setImportHint(null);
         uiState.setImportBottomError(null);
@@ -697,6 +736,9 @@ public final class ShareScreen extends Screen {
                 ShareUiState.MessageTone.PROGRESS));
         syncWidgets();
         coordinator.deleteShare(code, scope, result -> {
+            if (scopeClosed) {
+                return;
+            }
             uiState.setBusy(false, "");
             if (result.ok()) {
                 ShareCoordinator.DeleteOutcome out = result.value();
@@ -708,13 +750,14 @@ public final class ShareScreen extends Screen {
                             ShareUiState.MessageTone.INFO, List.of(formatted)));
                 }
                 reloadLedger();
+            } else if (result.failure() == ShareFailure.CONTEXT_CHANGED) {
+                uiState.setCodesMessage(null);
             } else {
                 String key = ShareText.errorKey(ShareText.Operation.DELETE, result.failure());
-                uiState.setCodesMessage(new ShareUiState.StatusMessage(key, ShareUiState.MessageTone.ERROR));
+                uiState.setCodesMessage(key == null ? null : new ShareUiState.StatusMessage(key,
+                        ShareUiState.MessageTone.ERROR));
             }
-            if (!scopeClosed) {
-                syncWidgets();
-            }
+            syncWidgets();
         });
     }
 
@@ -728,6 +771,9 @@ public final class ShareScreen extends Screen {
             ScreenCompat.setScreen(this);
             if (yes) {
                 coordinator.resetBrokenLedger(scope, res -> {
+                    if (scopeClosed) {
+                        return;
+                    }
                     if (res.ok()) {
                         uiState.setCodesMessage(null);
                         reloadLedger();
@@ -735,9 +781,7 @@ public final class ShareScreen extends Screen {
                         uiState.setCodesMessage(new ShareUiState.StatusMessage("mapscribble.share.error.reset",
                                 ShareUiState.MessageTone.ERROR));
                     }
-                    if (!scopeClosed) {
-                        syncWidgets();
-                    }
+                    syncWidgets();
                 });
             }
         }, Texts.tr("mapscribble.share.reset.title"),
@@ -840,7 +884,6 @@ public final class ShareScreen extends Screen {
             parent.resize(mc, newWidth, newHeight);
         }
         super.resize(mc, newWidth, newHeight);
-        restoreFocusAfterInit();
     }
     *///?}
 
@@ -858,14 +901,7 @@ public final class ShareScreen extends Screen {
     }
 
     private void closeScreen() {
-        if (uiState.importedCount() > 0 && !uiState.importUndone()) {
-            NoticeTimer.shared().push(ShareText.NOTICE_IMPORTED, NoticeTimer.nowMs(),
-                    ShareText.count(uiState.importedCount()));
-        } else if (uiState.importUndone()) {
-            NoticeTimer.shared().push(ShareText.NOTICE_IMPORT_UNDONE, NoticeTimer.nowMs());
-        }
-        closeScope();
-        uiState.clearTransientOnClose(coordinator.rememberedImportCode());
+        cleanupOnce();
         ScreenCompat.setScreen(parent);
     }
 
@@ -877,16 +913,37 @@ public final class ShareScreen extends Screen {
     @Override
     public void removed() {
         if (!navigatingToChild) {
-            closeScope();
+            cleanupOnce();
         }
         super.removed();
     }
 
-    private void closeScope() {
+    /** closeScreen() と（子画面へ移らない時の）removed() の両方から呼ぶ共通の後始末。二重には走らない。 */
+    private void cleanupOnce() {
+        if (cleanedUp) {
+            return;
+        }
+        cleanedUp = true;
+        if (uiState.importedCount() > 0 && !uiState.importUndone()) {
+            NoticeTimer.shared().push(ShareText.NOTICE_IMPORTED, NoticeTimer.nowMs(),
+                    ShareText.count(uiState.importedCount()));
+        } else if (uiState.importUndone()) {
+            NoticeTimer.shared().push(ShareText.NOTICE_IMPORT_UNDONE, NoticeTimer.nowMs());
+        }
+        detachAndCloseScope();
+        uiState.clearTransientOnClose(coordinator.rememberedImportCode());
+    }
+
+    private void detachAndCloseScope() {
+        if (ledgerListening) {
+            ledgerListening = false;
+            coordinator.removeLedgerListener(ledgerListener);
+        }
         if (!scopeClosed) {
             scopeClosed = true;
             scope.close();
         }
+        ShareSession.onScreenClosed(scope);
     }
 
     // ---- 描画 ----

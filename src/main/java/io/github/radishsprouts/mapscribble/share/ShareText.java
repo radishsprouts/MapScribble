@@ -36,7 +36,10 @@ public final class ShareText {
     private ShareText() {
     }
 
-    /** 失敗理由と操作種別から、画面に出す翻訳キーを返す（設計書 4.7）。 */
+    /**
+     * 失敗理由と操作種別から、画面に出す翻訳キーを返す（設計書 4.7）。
+     * {@link ShareFailure#CONTEXT_CHANGED} は画面に文言を出さないため null を返す。
+     */
     public static String errorKey(Operation op, ShareFailure failure) {
         if (failure == null) {
             return "mapscribble.share.error.down";
@@ -45,7 +48,8 @@ public final class ShareText {
             case NETWORK -> "mapscribble.share.error.network";
             case NOT_FOUND -> op == Operation.IMPORT ? "mapscribble.share.error.not_found"
                     : (op == Operation.DELETE ? "mapscribble.share.deleted.gone" : "mapscribble.share.error.down");
-            case TOO_LARGE -> "mapscribble.share.error.too_large";
+            case TOO_LARGE -> op == Operation.IMPORT ? "mapscribble.share.error.reply_import"
+                    : "mapscribble.share.error.too_large";
             case RATE_LIMITED -> "mapscribble.share.error.rate";
             case UNSUPPORTED_FORMAT -> op == Operation.IMPORT ? "mapscribble.share.error.newer"
                     : "mapscribble.share.error.rejected";
@@ -62,7 +66,8 @@ public final class ShareText {
             case LEDGER_BROKEN -> "mapscribble.share.error.ledger";
             case SAVE_FAILED -> "mapscribble.share.error.save";
             case UNDO_FAILED -> "mapscribble.share.error.undo";
-            case CONSENT_REQUIRED, CONTEXT_CHANGED -> "mapscribble.share.error.down";
+            case CONTEXT_CHANGED -> null;
+            case CONSENT_REQUIRED -> "mapscribble.share.error.down";
         };
     }
 

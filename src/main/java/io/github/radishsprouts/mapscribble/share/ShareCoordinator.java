@@ -13,23 +13,26 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 画面が呼ぶ共有機能のまとめ役。書き出し・取り込みの下見・取り込み・削除・台帳の一覧と作り直しを調停する。
  *
  * <p>結果はすべて {@code mainThread}（ゲームでは主スレッド）へ渡す。
  * <ul>
+ *   <li>閉じた {@link Scope} の {@code onDone} は呼ばずに捨てる（古い結果で次の画面の状態を書き換えない）</li>
+ *   <li>書き出しは {@link #isExportInFlight()} で二重送信を防ぎ、閉じた後に終わっても台帳へ記録して通知する</li>
  *   <li>同意は「送り先」と「文言の番号」の組で判定し、どちらかが違えば {@link ShareFailure#CONSENT_REQUIRED}</li>
  *   <li>台帳が壊れている間は書き出しを止め、自動で作り直さない（明示的な {@link #resetBrokenLedger} のみ）</li>
- *   <li>書き出しは成功したが台帳に書けなかった時は {@link ExportOutcome#recorded()} を false で返し、
- *       ゲームを閉じるまでは「自分のコード」に出して消せるようにする</li>
  *   <li>削除は台帳のその項目に記録された {@code endpoint} へ送る</li>
- *   <li>取り込みは全件か0件。画面閉鎖・ワールド・ディメンション・保存先変更時は {@link ShareFailure#CONTEXT_CHANGED}</li>
- *   <li>書き出し中に画面を閉じても通信は続け、台帳へ記録して背景完了リスナーへ知らせる</li>
+ *   <li>取り込みは全件か0件。文脈変更時は {@link ShareFailure#CONTEXT_CHANGED}</li>
  * </ul>
  * Minecraft に依存しない。
  */
 public final class ShareCoordinator {
+    private static final Logger LOGGER = LoggerFactory.getLogger("mapscribble");
+
     /** 現在のワールド・ディメンション・保存先の識別子。 */
     public record ShareContext(Object saveToken, String dimension, long generation, boolean active) {
         public boolean sameDestination(ShareContext other) {
@@ -115,6 +118,10 @@ public final class ShareCoordinator {
 
     /** 台帳への記録に失敗したが、ゲームを閉じるまでは「自分のコード」で見せて消せるように持つ一覧。 */
     private final List<ShareLedger.Entry> sessionUnrecorded = new CopyOnWriteArrayList<>();
+    /** 書き出し通信が進行中か（閉じて開き直した画面でも二重に書き出せないように持つ）。 */
+    private final AtomicBoolean exportInFlight = new AtomicBoolean(false);
+    /** 台帳が変わった時（背景の書き出し・削除完了）に、開いている画面へ知らせる口。 */
+    private final List<Runnable> ledgerListeners = new CopyOnWriteArrayList<>();
     private volatile BackgroundExportListener backgroundExportListener;
     /** ディメンション違いの下見で入れたコードを、接続を離れるまで覚えておく。 */
     private volatile String rememberedImportCode = "";
@@ -139,9 +146,24 @@ public final class ShareCoordinator {
         return new Scope();
     }
 
+    public boolean isExportInFlight() {
+        return exportInFlight.get();
+    }
+
     /** 書き出し中に画面を閉じた時の通知先を設定する（主スレッドで呼ぶ）。 */
     public void setBackgroundExportListener(BackgroundExportListener listener) {
         this.backgroundExportListener = listener;
+    }
+
+    /** 台帳の更新通知（書き出し・削除の完了）を受ける口を足す。 */
+    public void addLedgerListener(Runnable listener) {
+        if (listener != null) {
+            ledgerListeners.add(listener);
+        }
+    }
+
+    public void removeLedgerListener(Runnable listener) {
+        ledgerListeners.remove(listener);
     }
 
     public boolean isEnabled() {
@@ -184,13 +206,7 @@ public final class ShareCoordinator {
 
     /**
      * メモを共有サーバーへ書き出し、成功したら台帳へ保存して結果を返す。
-     * <ul>
-     *   <li>共有オフ → {@link ShareFailure#DISABLED}</li>
-     *   <li>送り先または文言番号が未同意 → {@link ShareFailure#CONSENT_REQUIRED}</li>
-     *   <li>台帳が壊れている → 通信前に {@link ShareFailure#LEDGER_BROKEN}</li>
-     *   <li>台帳保存に失敗 → 成功だが {@link ExportOutcome#recorded()} が false</li>
-     *   <li>通信中に画面を閉じても通信は続け、台帳へ記録し、背景完了リスナーへ知らせる</li>
-     * </ul>
+     * 閉じた後に終わっても台帳へ記録し、{@link BackgroundExportListener} と台帳リスナーへ知らせる。
      */
     public void exportMemos(List<Memo> memos, String dimension, Scope scope,
             Consumer<ShareResult<ExportOutcome>> onDone) {
@@ -224,21 +240,30 @@ public final class ShareCoordinator {
             deliver(scope, onDone, ShareResult.error(ShareFailure.TOO_LARGE, "request_too_large"));
             return;
         }
+        if (!exportInFlight.compareAndSet(false, true)) {
+            return;
+        }
 
         // 台帳が壊れている間は、同意の「いつでも消せます」を守れないので送信前に止める
         supplyIo(ledger::read).whenComplete((readResult, ioErr) -> {
             if (ioErr != null || readResult == null || !readResult.status().canWrite()) {
+                exportInFlight.set(false);
+                if (ioErr != null) {
+                    LOGGER.warn("MapScribble: 共有コードの台帳確認に失敗した（{}）", ioErr.getClass().getSimpleName());
+                }
                 deliver(scope, onDone, ShareResult.error(ShareFailure.LEDGER_BROKEN, "ledger_broken"));
                 return;
             }
             client.create(exportEndpoint, payloadJson).whenComplete((res, err) -> {
                 if (err != null) {
-                    ShareResult<ExportOutcome> failed = ShareResult.error(
-                            ShareFailure.NETWORK, err.getClass().getSimpleName());
-                    deliverExportResult(scope, onDone, failed);
+                    String name = err.getClass().getSimpleName();
+                    LOGGER.warn("MapScribble: 共有書き出しに失敗した（{}）", name);
+                    exportInFlight.set(false);
+                    deliverExportResult(scope, onDone, ShareResult.error(ShareFailure.NETWORK, name));
                     return;
                 }
                 if (!res.ok()) {
+                    exportInFlight.set(false);
                     deliverExportResult(scope, onDone, res.propagateFailure());
                     return;
                 }
@@ -251,14 +276,20 @@ public final class ShareCoordinator {
                     if (!recorded) {
                         sessionUnrecorded.removeIf(e -> e.code().equals(entry.code()));
                         sessionUnrecorded.add(entry);
+                        if (saveErr != null) {
+                            LOGGER.warn("MapScribble: 共有コードの記録に失敗した（{}）",
+                                    saveErr.getClass().getSimpleName());
+                        }
                     }
+                    exportInFlight.set(false);
+                    notifyLedgerListeners();
                     deliverExportResult(scope, onDone, ShareResult.success(new ExportOutcome(entry, recorded)));
                 });
             });
         });
     }
 
-    /** 共有コードから中身を取得して下見を作る。通信中に画面閉鎖・ワールドや保存先変更があれば {@link ShareFailure#CONTEXT_CHANGED}。 */
+    /** 共有コードから中身を取得して下見を作る。閉じた scope の onDone は呼ばない。 */
     public void previewImport(String rawCode, Scope scope, Consumer<ShareResult<ImportPreview>> onDone) {
         ShareSettings settings = currentSettings();
         if (!settings.enabled()) {
@@ -277,8 +308,9 @@ public final class ShareCoordinator {
         }
         client.fetch(settings.endpoint(), normalized).whenComplete((res, err) -> {
             if (err != null) {
-                deliverChecked(scope, startContext, onDone,
-                        ShareResult.error(ShareFailure.NETWORK, err.getClass().getSimpleName()));
+                String name = err.getClass().getSimpleName();
+                LOGGER.warn("MapScribble: 共有下見の取得に失敗した（{}）", name);
+                deliverChecked(scope, startContext, onDone, ShareResult.error(ShareFailure.NETWORK, name));
                 return;
             }
             if (!res.ok()) {
@@ -317,6 +349,7 @@ public final class ShareCoordinator {
         try {
             applied = importApplier.addAll(memos);
         } catch (RuntimeException e) {
+            LOGGER.warn("MapScribble: 共有メモの取り込みに失敗した（{}）", e.getClass().getSimpleName());
             return ShareResult.error(ShareFailure.SAVE_FAILED, e.getClass().getSimpleName());
         }
         if (!applied) {
@@ -328,7 +361,7 @@ public final class ShareCoordinator {
     /**
      * 台帳（または未記録のセッション内一覧）にある自分の共有コードを削除する。
      * 削除先は「今の設定」ではなく、そのコードを書き出した時の {@link ShareLedger.Entry#endpoint()}。
-     * 2xx と 404（すでに消えていた）のどちらでも一覧から外す。
+     * 閉じた後に成功した場合は台帳から外すだけにし、通知は出さない。
      */
     public void deleteShare(String rawCode, Scope scope, Consumer<ShareResult<DeleteOutcome>> onDone) {
         ShareSettings settings = currentSettings();
@@ -343,13 +376,18 @@ public final class ShareCoordinator {
         }
         findEntryAsync(normalized).whenComplete((found, ioErr) -> {
             if (ioErr != null || found == null) {
+                if (ioErr != null) {
+                    LOGGER.warn("MapScribble: 削除対象の台帳検索に失敗した（{}）", ioErr.getClass().getSimpleName());
+                }
                 deliver(scope, onDone, ShareResult.error(ShareFailure.FORBIDDEN, "no_local_token"));
                 return;
             }
             ShareLedger.Entry entry = found.entry();
             client.delete(entry.endpoint(), entry.code(), entry.deleteToken()).whenComplete((res, err) -> {
                 if (err != null) {
-                    deliver(scope, onDone, ShareResult.error(ShareFailure.NETWORK, err.getClass().getSimpleName()));
+                    String name = err.getClass().getSimpleName();
+                    LOGGER.warn("MapScribble: 共有コードの削除に失敗した（{}）", name);
+                    deliver(scope, onDone, ShareResult.error(ShareFailure.NETWORK, name));
                     return;
                 }
                 boolean alreadyGone = !res.ok() && res.failure() == ShareFailure.NOT_FOUND;
@@ -360,9 +398,13 @@ public final class ShareCoordinator {
                 sessionUnrecorded.removeIf(e -> e.code().equals(entry.code()));
                 if (found.fromLedger()) {
                     supplyIo(() -> ledger.remove(entry.code()))
-                            .whenComplete((ignored, rmErr) ->
-                                    deliver(scope, onDone, ShareResult.success(new DeleteOutcome(entry.code(), alreadyGone))));
+                            .whenComplete((ignored, rmErr) -> {
+                                notifyLedgerListeners();
+                                deliver(scope, onDone,
+                                        ShareResult.success(new DeleteOutcome(entry.code(), alreadyGone)));
+                            });
                 } else {
+                    notifyLedgerListeners();
                     deliver(scope, onDone, ShareResult.success(new DeleteOutcome(entry.code(), alreadyGone)));
                 }
             });
@@ -371,11 +413,23 @@ public final class ShareCoordinator {
 
     /** 台帳の状態と一覧（新しい順。記録に失敗したセッション内コードも含む）を主スレッドで返す。 */
     public void listShares(Consumer<LedgerState> onDone) {
+        listShares(null, onDone);
+    }
+
+    /** 閉じた {@link Scope} では受け手を呼ばない版。 */
+    public void listShares(Scope scope, Consumer<LedgerState> onDone) {
         if (onDone == null) {
             return;
         }
         supplyIo(ledger::read).whenComplete((read, err) -> mainThread.execute(() -> {
+            if (scope != null && !scope.isOpen()) {
+                return;
+            }
             if (err != null || read == null) {
+                if (err != null) {
+                    LOGGER.warn("MapScribble: 共有コードの一覧読み込みに失敗した（{}）",
+                            err.getClass().getSimpleName());
+                }
                 onDone.accept(new LedgerState(ShareLedger.ReadStatus.BROKEN, List.copyOf(sessionUnrecorded)));
                 return;
             }
@@ -401,6 +455,12 @@ public final class ShareCoordinator {
     public void resetBrokenLedger(Scope scope, Consumer<ShareResult<Void>> onDone) {
         supplyIo(ledger::resetBroken).whenComplete((ok, err) -> {
             boolean success = err == null && Boolean.TRUE.equals(ok);
+            if (!success && err != null) {
+                LOGGER.warn("MapScribble: 壊れた台帳の作り直しに失敗した（{}）", err.getClass().getSimpleName());
+            }
+            if (success) {
+                notifyLedgerListeners();
+            }
             ShareResult<Void> result = success
                     ? ShareResult.success(null)
                     : ShareResult.error(ShareFailure.SAVE_FAILED, "reset_failed");
@@ -429,6 +489,17 @@ public final class ShareCoordinator {
     private ShareSettings currentSettings() {
         ShareSettings settings = settingsSupplier.get();
         return settings == null ? ShareSettings.defaults() : settings;
+    }
+
+    private void notifyLedgerListeners() {
+        if (ledgerListeners.isEmpty()) {
+            return;
+        }
+        mainThread.execute(() -> {
+            for (Runnable l : ledgerListeners) {
+                l.run();
+            }
+        });
     }
 
     private void deliverExportResult(Scope scope, Consumer<ShareResult<ExportOutcome>> onDone,
@@ -465,7 +536,6 @@ public final class ShareCoordinator {
         }
         mainThread.execute(() -> {
             if (scope != null && !scope.isOpen()) {
-                onDone.accept(ShareResult.error(ShareFailure.CONTEXT_CHANGED, "scope_closed"));
                 return;
             }
             onDone.accept(result);
@@ -479,7 +549,6 @@ public final class ShareCoordinator {
         }
         mainThread.execute(() -> {
             if (scope != null && !scope.isOpen()) {
-                onDone.accept(ShareResult.error(ShareFailure.CONTEXT_CHANGED, "scope_closed"));
                 return;
             }
             ShareContext now = contextSupplier.get();

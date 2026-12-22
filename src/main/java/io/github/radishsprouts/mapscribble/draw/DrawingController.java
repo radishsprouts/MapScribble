@@ -48,8 +48,14 @@ public final class DrawingController {
     sealed interface HistoryEntry permits Edit, AddBatch, Move {
     }
 
+    /** 取り込みで積んだ履歴項目を見分ける印（参照の一致だけで比べる）。 */
+    public static final class UndoToken {
+        UndoToken() {
+        }
+    }
+
     /** 複数件の追加を 1 回の元に戻す・やり直しにまとめる操作。 */
-    record AddBatch(UndoHistory.BatchAdd<Memo> batch, boolean shareImport) implements HistoryEntry {
+    record AddBatch(UndoHistory.BatchAdd<Memo> batch, boolean shareImport, UndoToken token) implements HistoryEntry {
     }
 
     /** 分ける前のメモを移した操作。元に戻すと逆向きに移す。 */
@@ -126,40 +132,65 @@ public final class DrawingController {
      * 空の一覧なら何もせず true。取り消すと全件が消え、やり直すと全件が戻る。
      */
     public boolean addAll(List<Memo> memos) {
-        return addBatch(memos, false);
+        return addBatch(memos, false) != null || (memos == null || memos.isEmpty());
     }
 
-    /** 共有コードから取り込んだ複数件を追加する（元に戻した時の知らせが共有用の文言になる）。 */
-    public boolean addImported(List<Memo> memos) {
+    /**
+     * 共有コードから取り込んだ複数件を追加し、その履歴項目を見分ける {@link UndoToken} を返す。
+     * 失敗時または空の一覧なら null を返し、何も足さない。
+     */
+    public UndoToken addImported(List<Memo> memos) {
         return addBatch(memos, true);
     }
 
-    private boolean addBatch(List<Memo> memos, boolean shareImport) {
+    /** 指定した取り込み項目が今の保存先の履歴の先頭にあり、安全に元に戻せるか。 */
+    public boolean canUndoToken(UndoToken token) {
+        if (token == null) {
+            return false;
+        }
+        MemoRepository repo = repository();
+        if (repo == null || repo.isBusy()) {
+            return false;
+        }
+        ensureFresh(repo);
+        return history.peekUndo() instanceof AddBatch addBatch && addBatch.token() == token;
+    }
+
+    /** 指定した取り込み項目が履歴の先頭にある時だけ元に戻す。先頭でない・失敗時は何も変えずに false。 */
+    public boolean undoToken(UndoToken token) {
+        if (!canUndoToken(token)) {
+            return false;
+        }
+        return undo();
+    }
+
+    private UndoToken addBatch(List<Memo> memos, boolean shareImport) {
         if (memos == null || memos.isEmpty()) {
-            return true;
+            return null;
         }
         for (Memo memo : memos) {
             if (memo == null) {
-                return false;
+                return null;
             }
         }
         MemoRepository repo = editableRepository();
         if (repo == null) {
-            return false;
+            return null;
         }
         List<Memo> snapshot = List.copyOf(memos);
         boolean ok;
         try {
             ok = repo.addAll(snapshot);
         } catch (RuntimeException e) {
-            return false;
+            return null;
         }
         if (!ok) {
-            return false;
+            return null;
         }
-        history.push(new AddBatch(new UndoHistory.BatchAdd<>(snapshot), shareImport));
+        UndoToken token = new UndoToken();
+        history.push(new AddBatch(new UndoHistory.BatchAdd<>(snapshot), shareImport, token));
         state.setVisible(true);
-        return true;
+        return token;
     }
 
     /** メモを変更して履歴に積む（変更の前後を持つ）。 */

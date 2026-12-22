@@ -18,7 +18,14 @@ import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Flow;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 共有 API（{@code /v1/shares}）と非同期通信するクライアント。Minecraft に依存しない。
@@ -28,9 +35,16 @@ import java.util.concurrent.Flow;
  * 共有コード・deleteToken・URL はログや例外メッセージへ出さない。
  */
 public final class ShareClient {
+    private static final Logger LOGGER = LoggerFactory.getLogger("mapscribble");
     public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(10);
     public static final int MAX_RESPONSE_BYTES = 1024 * 1024;
     private static final String HEADER_DELETE_TOKEN = "X-Delete-Token";
+    /** 接続〜本文受信の全体タイムアウトを数えるデーモンスレッド。 */
+    private static final ScheduledExecutorService TIMEOUT_SCHEDULER = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "MapScribble-ShareTimeout");
+        t.setDaemon(true);
+        return t;
+    });
 
     private final Duration timeout;
     private final int maxResponseBytes;
@@ -246,18 +260,42 @@ public final class ShareClient {
     }
 
     private CompletableFuture<ShareResult<HttpResult>> send(HttpRequest request) {
+        AtomicReference<LimitedBodySubscriber> subscriberRef = new AtomicReference<>();
+        CompletableFuture<ShareResult<HttpResult>> out = new CompletableFuture<>();
         try {
-            return client()
-                    .sendAsync(request, info -> new LimitedBodySubscriber(maxResponseBytes))
-                    .handle((response, error) -> {
-                        if (error != null) {
-                            return mapThrowable(error);
-                        }
-                        return ShareResult.success(new HttpResult(response.statusCode(),
-                                new String(response.body(), StandardCharsets.UTF_8)));
+            CompletableFuture<HttpResponse<byte[]>> httpFuture = client()
+                    .sendAsync(request, info -> {
+                        LimitedBodySubscriber sub = new LimitedBodySubscriber(maxResponseBytes);
+                        subscriberRef.set(sub);
+                        return sub;
                     });
+            // HttpRequest.timeout はヘッダ受信後の本文途中の停止で効かない経路があるため、全体を打ち切る
+            ScheduledFuture<?> timer = TIMEOUT_SCHEDULER.schedule(() -> {
+                LimitedBodySubscriber sub = subscriberRef.get();
+                if (sub != null) {
+                    sub.cancelForTimeout();
+                }
+                httpFuture.cancel(true);
+                if (out.complete(ShareResult.error(ShareFailure.NETWORK, "timeout"))) {
+                    LOGGER.warn("MapScribble: 共有サーバーへの通信が時間切れになった");
+                }
+            }, Math.max(1L, timeout.toMillis()), TimeUnit.MILLISECONDS);
+            httpFuture.whenComplete((response, error) -> {
+                timer.cancel(false);
+                if (out.isDone()) {
+                    return;
+                }
+                if (error != null) {
+                    out.complete(mapThrowable(error));
+                } else {
+                    out.complete(ShareResult.success(new HttpResult(response.statusCode(),
+                            new String(response.body(), StandardCharsets.UTF_8))));
+                }
+            });
+            return out;
         } catch (RuntimeException e) {
-            // URL・コード・トークンを含めないようクラス名だけを detail に置く
+            // URL・コード・トークンを含めないようクラス名だけをログと detail に置く
+            LOGGER.warn("MapScribble: 共有サーバーへの通信に失敗した（{}）", e.getClass().getSimpleName());
             return completedError(ShareFailure.NETWORK, e.getClass().getSimpleName());
         }
     }
@@ -268,12 +306,20 @@ public final class ShareClient {
             cause = cause.getCause();
         }
         if (cause instanceof BodyTooLargeException) {
+            LOGGER.warn("MapScribble: 共有サーバーの応答が上限サイズを超えた");
             return ShareResult.error(ShareFailure.TOO_LARGE, "response_too_large");
         }
-        return ShareResult.error(ShareFailure.NETWORK, cause.getClass().getSimpleName());
+        if (cause instanceof BodyTimeoutException) {
+            LOGGER.warn("MapScribble: 共有サーバーの本文受信が時間切れになった");
+            return ShareResult.error(ShareFailure.NETWORK, "timeout");
+        }
+        String name = cause.getClass().getSimpleName();
+        LOGGER.warn("MapScribble: 共有サーバーへの通信に失敗した（{}）", name);
+        return ShareResult.error(ShareFailure.NETWORK, name);
     }
 
     private static <T> ShareResult<T> mapErrorResponse(int statusCode, String body) {
+        LOGGER.warn("MapScribble: 共有サーバーからエラー応答（HTTP {}）", statusCode);
         if (statusCode >= 300 && statusCode < 400) {
             return ShareResult.error(ShareFailure.INVALID_RESPONSE, "http_" + statusCode);
         }
@@ -428,17 +474,33 @@ public final class ShareClient {
         }
     }
 
+    private static final class BodyTimeoutException extends IOException {
+        BodyTimeoutException() {
+            super("timeout");
+        }
+    }
+
     /** 受信バイト数を数え、上限を超えた瞬間に購読を打ち切る BodySubscriber。 */
     private static final class LimitedBodySubscriber implements HttpResponse.BodySubscriber<byte[]> {
         private final int maxBytes;
         private final CompletableFuture<byte[]> result = new CompletableFuture<>();
         private ByteArrayOutputStream out = new ByteArrayOutputStream();
-        private Flow.Subscription subscription;
+        private volatile Flow.Subscription subscription;
         private long total;
-        private boolean cancelled;
+        private volatile boolean cancelled;
 
         LimitedBodySubscriber(int maxBytes) {
             this.maxBytes = maxBytes;
+        }
+
+        void cancelForTimeout() {
+            cancelled = true;
+            out = null;
+            Flow.Subscription sub = subscription;
+            if (sub != null) {
+                sub.cancel();
+            }
+            result.completeExceptionally(new BodyTimeoutException());
         }
 
         @Override

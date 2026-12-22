@@ -135,7 +135,7 @@ class ShareCoordinatorTest {
                 settings::set,
                 () -> "0.6.0",
                 context::get,
-                memos -> controller.addImported(memos));
+                memos -> controller.addImported(memos) != null);
     }
 
     @AfterEach
@@ -271,7 +271,7 @@ class ShareCoordinatorTest {
                 settings::set,
                 () -> "0.6.0",
                 context::get,
-                memos -> controller.addImported(memos));
+                memos -> controller.addImported(memos) != null);
         c.grantConsent();
         try {
             CompletableFuture<ShareResult<ShareCoordinator.ExportOutcome>> exp = new CompletableFuture<>();
@@ -364,7 +364,7 @@ class ShareCoordinatorTest {
     }
 
     @Test
-    void 通信中に画面を閉じるかディメンションが変わったら下見を捨てる() {
+    void 通信中に画面を閉じた結果はonDoneを呼ばず_ディメンション変更はCONTEXT_CHANGEDで返す() {
         Memo m1 = memo("村", 10, 20);
         String payload = ShareFormat.toJson("minecraft:overworld", "0.6.0", List.of(m1));
         server.createContext("/v1/shares/K7QXM2PD", ex -> {
@@ -377,17 +377,73 @@ class ShareCoordinatorTest {
                     + payload + "}");
         });
 
+        // 閉じた scope の onDone は呼ばない（次の画面の busy を解かない）
         ShareCoordinator.Scope closing = coordinator.newScope();
-        CompletableFuture<ShareResult<ShareCoordinator.ImportPreview>> r1 = new CompletableFuture<>();
-        coordinator.previewImport("K7QXM2PD", closing, r1::complete);
+        AtomicBoolean closedCalled = new AtomicBoolean();
+        CompletableFuture<Void> closedDone = new CompletableFuture<>();
+        coordinator.previewImport("K7QXM2PD", closing, res -> closedCalled.set(true));
         closing.close();
-        assertEquals(ShareFailure.CONTEXT_CHANGED, r1.join().failure());
+        try {
+            Thread.sleep(260);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        assertFalse(closedCalled.get());
+        closedDone.complete(null);
 
+        // ディメンション変化は開いたままの画面へ CONTEXT_CHANGED で返す
         ShareCoordinator.Scope open = coordinator.newScope();
         CompletableFuture<ShareResult<ShareCoordinator.ImportPreview>> r2 = new CompletableFuture<>();
         coordinator.previewImport("K7QXM2PD", open, r2::complete);
         context.set(new ShareCoordinator.ShareContext("world-a", "minecraft:the_nether", 1L, true));
         assertEquals(ShareFailure.CONTEXT_CHANGED, r2.join().failure());
         assertTrue(repo.list.isEmpty());
+    }
+
+    @Test
+    void 書き出し進行中フラグと台帳リスナーと閉じた後の削除が動く() {
+        CompletableFuture<Void> gate = new CompletableFuture<>();
+        server.createContext("/v1/shares", ex -> {
+            if ("POST".equals(ex.getRequestMethod())) {
+                gate.join();
+                send(ex, 201, "{\"code\":\"K7QXM2PD\",\"deleteToken\":\"tok\",\"memoCount\":1,\"createdAt\":1,\"expiresAt\":2}");
+            } else if ("DELETE".equals(ex.getRequestMethod())) {
+                try {
+                    Thread.sleep(100);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                send(ex, 204, null);
+            }
+        });
+        AtomicInteger ledgerEvents = new AtomicInteger();
+        coordinator.addLedgerListener(ledgerEvents::incrementAndGet);
+        coordinator.grantConsent();
+
+        ShareCoordinator.Scope s1 = coordinator.newScope();
+        CompletableFuture<ShareResult<ShareCoordinator.ExportOutcome>> first = new CompletableFuture<>();
+        coordinator.exportMemos(List.of(memo("a", 0, 0)), "minecraft:overworld", s1, first::complete);
+        assertTrue(coordinator.isExportInFlight());
+        // 二重送信は無視される
+        AtomicBoolean secondCalled = new AtomicBoolean();
+        coordinator.exportMemos(List.of(memo("b", 0, 0)), "minecraft:overworld", s1, r -> secondCalled.set(true));
+        assertFalse(secondCalled.get());
+        gate.complete(null);
+        assertTrue(first.join().ok());
+        assertFalse(coordinator.isExportInFlight());
+        assertTrue(ledgerEvents.get() >= 1);
+
+        // 削除中に画面を閉じても onDone は呼ばず台帳から外す
+        ShareCoordinator.Scope s2 = coordinator.newScope();
+        AtomicBoolean deleteCallback = new AtomicBoolean();
+        coordinator.deleteShare("K7QXM2PD", s2, r -> deleteCallback.set(true));
+        s2.close();
+        try {
+            Thread.sleep(220);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        assertFalse(deleteCallback.get());
+        assertTrue(ledger.list().isEmpty());
     }
 }

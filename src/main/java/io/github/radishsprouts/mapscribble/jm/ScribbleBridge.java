@@ -24,7 +24,6 @@ import io.github.radishsprouts.mapscribble.store.StoreSession;
 import io.github.radishsprouts.mapscribble.ui.BandLayout;
 import io.github.radishsprouts.mapscribble.ui.ScribbleUi;
 import io.github.radishsprouts.mapscribble.ui.SharePickLayer;
-import io.github.radishsprouts.mapscribble.ui.ShareScreen;
 import io.github.radishsprouts.mapscribble.ui.UiPrefs;
 import java.awt.geom.Point2D;
 import java.util.Collections;
@@ -323,10 +322,7 @@ public final class ScribbleBridge implements PrimaryMapBridge {
             MidDragHandler.reset();
             fullscreen = null;
             resetPointerUnits();
-            if (!(ScreenCompat.currentScreen() instanceof ShareScreen) && !ShareSession.pickState().isActive()) {
-                ShareSession.pickState().discardAll();
-                ShareSession.uiState().clearOnMapClose();
-            }
+            ShareSession.onMapScreenClosed();
         }
     }
 
@@ -449,6 +445,7 @@ public final class ScribbleBridge implements PrimaryMapBridge {
     private Memo hoverMemo(IFullscreen fs, int guiX, int guiY) {
         Tool tool = state.tool();
         if (guiX < 0 || guiY < 0 || !controller.isActive() || !state.isVisible()
+                || ShareSession.pickState().isActive()
                 || (tool != Tool.ERASER && tool != Tool.EDIT)
                 || BandLayout.contains(guiX, guiY, state.bandX(), state.bandY())) {
             return null;

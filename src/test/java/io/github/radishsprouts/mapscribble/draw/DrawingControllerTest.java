@@ -128,16 +128,32 @@ class DrawingControllerTest {
         List<Memo> withNull = new ArrayList<>();
         withNull.add(m1);
         withNull.add(null);
-        assertFalse(controller.addImported(withNull));
+        assertNull(controller.addImported(withNull));
         assertTrue(repo.list.isEmpty());
         assertEquals(0, controller.historySize());
 
-        assertTrue(controller.addImported(List.of(m1, m2)));
+        DrawingController.UndoToken token = controller.addImported(List.of(m1, m2));
+        assertNotNull(token);
+        assertTrue(controller.canUndoToken(token));
         assertEquals(2, repo.list.size());
         notices.clear();
-        assertTrue(controller.undo());
+        assertTrue(controller.undoToken(token));
         assertTrue(repo.list.isEmpty());
         assertEquals(List.of(DrawingController.NOTICE_SHARE_IMPORT_UNDONE), notices);
+        assertFalse(controller.canUndoToken(token));
+    }
+
+    @Test
+    void 取り込みの後に別の編集があるとそのトークンでは何も消えない() {
+        Memo imported = memo("取込");
+        Memo later = memo("後から追加");
+        DrawingController.UndoToken token = controller.addImported(List.of(imported));
+        assertNotNull(token);
+        controller.add(later);
+
+        assertFalse(controller.canUndoToken(token));
+        assertFalse(controller.undoToken(token));
+        assertEquals(List.of(imported, later), repo.list);
     }
 
     @Test

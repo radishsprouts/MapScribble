@@ -49,6 +49,9 @@ class ShareTextTest {
                 ShareText.errorKey(ShareText.Operation.IMPORT, ShareFailure.SAVE_FAILED));
         assertEquals("mapscribble.share.error.off",
                 ShareText.errorKey(ShareText.Operation.EXPORT, ShareFailure.DISABLED));
+        assertEquals("mapscribble.share.error.reply_import",
+                ShareText.errorKey(ShareText.Operation.IMPORT, ShareFailure.TOO_LARGE));
+        assertNull(ShareText.errorKey(ShareText.Operation.IMPORT, ShareFailure.CONTEXT_CHANGED));
     }
 
     @Test

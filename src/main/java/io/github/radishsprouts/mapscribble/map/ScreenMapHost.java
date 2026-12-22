@@ -22,7 +22,6 @@ import io.github.radishsprouts.mapscribble.store.StoreSession;
 import io.github.radishsprouts.mapscribble.ui.BandLayout;
 import io.github.radishsprouts.mapscribble.ui.ScribbleUi;
 import io.github.radishsprouts.mapscribble.ui.SharePickLayer;
-import io.github.radishsprouts.mapscribble.ui.ShareScreen;
 import io.github.radishsprouts.mapscribble.ui.UiPrefs;
 import java.util.ArrayList;
 import java.util.List;
@@ -186,11 +185,7 @@ public final class ScreenMapHost {
             leftMouseDown = false;
             // 移動中に画面が閉じたら取り消す（保存しない）
             resetMove();
-            // 共有画面へ一時的に移る時以外は、選択とタブ記憶を捨てる
-            if (!(ScreenCompat.currentScreen() instanceof ShareScreen) && !ShareSession.pickState().isActive()) {
-                ShareSession.pickState().discardAll();
-                ShareSession.uiState().clearOnMapClose();
-            }
+            ShareSession.onMapScreenClosed();
             adapter.onScreenClose(screen);
         }
     }
@@ -254,10 +249,11 @@ public final class ScreenMapHost {
                     guiScale, screen.width, screen.height, controller.state().isTextVisible());
         }
 
-        // ホバー中のメモ検索（消しゴム・編集用）
+        // ホバー中のメモ検索（消しゴム・編集用。選択モード中は出さない）
         Memo hover = null;
         Tool tool = controller.state().tool();
-        if (!following && controller.state().isVisible() && (tool == Tool.ERASER || tool == Tool.EDIT)
+        if (!following && !pickState.isActive() && controller.state().isVisible()
+                && (tool == Tool.ERASER || tool == Tool.EDIT)
                 && !BandLayout.contains(mouseX, mouseY, controller.state().bandX(), controller.state().bandY())) {
             MemoRepository repo = controller.repository();
             if (repo != null && repo.isAvailable()) {

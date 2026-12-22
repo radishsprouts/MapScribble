@@ -320,8 +320,9 @@ public final class ScribbleUi {
         if (parent == null || !state.shareSettings().enabled()) {
             return;
         }
-        ScreenCompat.setScreen(new ShareScreen(parent, controller, controller.fullscreenVisibleWorld(),
-                this::currentNotebookDisplayName, () -> notebookExtras.get().isLoading()));
+        ShareSession.transitionToShare(() ->
+                ScreenCompat.setScreen(new ShareScreen(parent, controller, controller.fullscreenVisibleWorld(),
+                        this::currentNotebookDisplayName, () -> notebookExtras.get().isLoading())));
     }
 
     /** 選択モードで「選び終える」・Enter が押された時に、選んだメモタブへ戻す。 */
