@@ -518,6 +518,7 @@ public final class ScribbleBridge implements PrimaryMapBridge {
         switch (tool) {
             case ENCLOSE:
             case LINE:
+            case SHAPE:
                 // 前の一筆が離す通知を受け取れずに残っていたら、先に確定する
                 if (controller.activeStroke() != null) {
                     controller.finishStroke(projection);

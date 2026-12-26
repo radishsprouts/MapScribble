@@ -62,7 +62,10 @@ public final class HitTester {
         List<MapPoint> points = memo.points();
         switch (memo.kind()) {
             case REGION:
-                return Shapes.contains(points, wx, wz)
+                // 塗りの無い図形（四角・円）は輪郭だけ当てる。大きな図形の内側の別メモを誤って消さないため。
+                // 通常の囲みは塗りが無くても従来どおり内側も当てる
+                boolean outlineOnly = memo.shape() != null && memo.fillOpacity() <= 0f;
+                return (!outlineOnly && Shapes.contains(points, wx, wz))
                         || Distance.pointToPolyline(points, wx, wz, true) <= tolerance;
             case LINE:
                 return Distance.pointToPolyline(points, wx, wz, false) <= tolerance;

@@ -8,6 +8,7 @@ import io.github.radishsprouts.mapscribble.compat.ScreenCompat;
 import io.github.radishsprouts.mapscribble.draw.DrawingController;
 import io.github.radishsprouts.mapscribble.draw.DrawingState;
 import io.github.radishsprouts.mapscribble.draw.Tool;
+import io.github.radishsprouts.mapscribble.model.ShapeKind;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -54,7 +55,14 @@ public final class ToolBand {
             GuiCompat.texture("textures/gui/tool/line.png"),
             GuiCompat.texture("textures/gui/tool/text.png"),
             GuiCompat.texture("textures/gui/tool/eraser.png"),
-            GuiCompat.texture("textures/gui/tool/edit.png")};
+            GuiCompat.texture("textures/gui/tool/edit.png"),
+            GuiCompat.texture("textures/gui/tool/shape.png")};
+    /** 図形の種類のアイコン（12×9。下段のボタンの左上から (2,2) に置く）。 */
+    private static final Identifier[] SHAPE_ICONS = {
+            GuiCompat.texture("textures/gui/shape/arrow.png"),
+            GuiCompat.texture("textures/gui/shape/line.png"),
+            GuiCompat.texture("textures/gui/shape/rect.png"),
+            GuiCompat.texture("textures/gui/shape/circle.png")};
     private static final Identifier UNDO_ICON = GuiCompat.texture("textures/gui/tool/undo.png");
     private static final Identifier REDO_ICON = GuiCompat.texture("textures/gui/tool/redo.png");
     private static final Identifier TEXT_VISIBLE_ICON = GuiCompat.texture("textures/gui/tool/text_visible.png");
@@ -70,7 +78,13 @@ public final class ToolBand {
             GuiCompat.texture("textures/gui/tool/line.png"),
             GuiCompat.texture("textures/gui/tool/text.png"),
             GuiCompat.texture("textures/gui/tool/eraser.png"),
-            GuiCompat.texture("textures/gui/tool/edit.png")};
+            GuiCompat.texture("textures/gui/tool/edit.png"),
+            GuiCompat.texture("textures/gui/tool/shape.png")};
+    private static final ResourceLocation[] SHAPE_ICONS = {
+            GuiCompat.texture("textures/gui/shape/arrow.png"),
+            GuiCompat.texture("textures/gui/shape/line.png"),
+            GuiCompat.texture("textures/gui/shape/rect.png"),
+            GuiCompat.texture("textures/gui/shape/circle.png")};
     private static final ResourceLocation UNDO_ICON = GuiCompat.texture("textures/gui/tool/undo.png");
     private static final ResourceLocation REDO_ICON = GuiCompat.texture("textures/gui/tool/redo.png");
     private static final ResourceLocation TEXT_VISIBLE_ICON = GuiCompat.texture("textures/gui/tool/text_visible.png");
@@ -207,6 +221,7 @@ public final class ToolBand {
             case WIDTH -> state.setWidth(cell.index());
             case TEXT_SIZE -> state.setTextScale(TextSize.values()[cell.index()].scale());
             case FILL -> state.setFillOpacity(FillLevel.values()[cell.index()].opacity());
+            case SHAPE_KIND -> state.setShapeKind(ShapeKind.values()[cell.index()]);
             case COLOR -> state.setColor(NoteColor.values()[cell.index()].rgb());
         }
         return true;
@@ -281,6 +296,7 @@ public final class ToolBand {
                 case WIDTH -> drawWidth(g, cell, rgb);
                 case TEXT_SIZE -> drawTextSize(g, font, cell);
                 case FILL -> drawFill(g, cell);
+                case SHAPE_KIND -> drawShapeKind(g, cell);
                 case COLOR -> drawSwatch(g, cell);
             }
         }
@@ -464,6 +480,18 @@ public final class ToolBand {
         }
     }
 
+    /** 図形の種類のボタン。12×9 のアイコンを選んでいる色で描く（塗りのボタンと同じ色の扱い）。 */
+    private void drawShapeKind(Gfx g, BandLayout.Cell cell) {
+        boolean selected = state.shapeKind().ordinal() == cell.index();
+        GuiCompat.fill(g, cell.x(), cell.y(), cell.x() + cell.w(), cell.y() + cell.h(), buttonFace(cell, selected, true));
+        GuiCompat.outline(g, cell.x(), cell.y(), cell.w(), cell.h(), buttonBorder(cell, selected, true));
+        int rgb = state.color() & 0xFFFFFF;
+        if (rgb == 0) {
+            rgb = FILL_BLACK_SUBSTITUTE;
+        }
+        GuiCompat.blitIconRect(g, SHAPE_ICONS[cell.index()], cell.x() + 2, cell.y() + 2, 12, 9, 0xFF000000 | rgb);
+    }
+
     private void drawSwatch(Gfx g, BandLayout.Cell cell) {
         NoteColor color = NoteColor.list().get(cell.index());
         boolean selected = (state.color() & 0xFFFFFF) == color.rgb();
@@ -592,6 +620,8 @@ public final class ToolBand {
                     Texts.tr(TextSize.values()[cell.index()].translationKey())));
             case FILL -> lines.add(Texts.tr("mapscribble.fill.tooltip",
                     Texts.tr(FillLevel.values()[cell.index()].translationKey())));
+            case SHAPE_KIND -> lines.add(Texts.tr("mapscribble.shape.tooltip",
+                    Texts.tr("mapscribble.shape." + ShapeKind.values()[cell.index()].name().toLowerCase(java.util.Locale.ROOT))));
             case COLOR -> lines.add(Texts.tr("mapscribble.color.tooltip",
                     Texts.tr(NoteColor.values()[cell.index()].translationKey())));
         }

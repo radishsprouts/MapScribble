@@ -14,6 +14,8 @@ import java.util.UUID;
  * @param text        複数行可。無ければ空文字
  * @param textScale   文字の大きさの倍率
  * @param onMinimap   ミニマップにも出すか
+ * @param shape       図形ツールで描いた場合の図形の種類（0.7.0）。通常のメモは null。
+ *                    点列は生成済みの形を持つので、描画はこの値なしでも成り立つ補助情報
  */
 public record Memo(
         UUID id,
@@ -26,10 +28,17 @@ public record Memo(
         float textScale,
         boolean onMinimap,
         Instant created,
-        Instant updated) {
+        Instant updated,
+        ShapeKind shape) {
 
     public Memo {
         points = List.copyOf(points);
         text = text == null ? "" : text;
+    }
+
+    /** 図形ではない通常のメモ（shape は null）。 */
+    public Memo(UUID id, MemoKind kind, List<MapPoint> points, int color, int width, float fillOpacity,
+                String text, float textScale, boolean onMinimap, Instant created, Instant updated) {
+        this(id, kind, points, color, width, fillOpacity, text, textScale, onMinimap, created, updated, null);
     }
 }

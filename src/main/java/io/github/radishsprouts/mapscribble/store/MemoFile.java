@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import io.github.radishsprouts.mapscribble.model.MapPoint;
 import io.github.radishsprouts.mapscribble.model.Memo;
 import io.github.radishsprouts.mapscribble.model.MemoKind;
+import io.github.radishsprouts.mapscribble.model.ShapeKind;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -122,7 +123,10 @@ public final class MemoFile {
                 o.get("textScale").getAsFloat(),
                 o.get("onMinimap").getAsBoolean(),
                 Instant.parse(o.get("created").getAsString()),
-                Instant.parse(o.get("updated").getAsString()));
+                Instant.parse(o.get("updated").getAsString()),
+                // 図形の種類（0.7.0）。無い・知らない名前は null で、通常のメモとして読む
+                o.has("shape") && o.get("shape").isJsonPrimitive() && o.get("shape").getAsJsonPrimitive().isString()
+                        ? ShapeKind.fromName(o.get("shape").getAsString()) : null);
     }
 
     /** {@link Memo} 1件を JSON オブジェクトへ変換する（座標は小数第2位で丸める）。 */
@@ -144,6 +148,9 @@ public final class MemoFile {
         o.addProperty("text", m.text());
         o.addProperty("textScale", m.textScale());
         o.addProperty("onMinimap", m.onMinimap());
+        if (m.shape() != null) {
+            o.addProperty("shape", m.shape().name());
+        }
         o.addProperty("created", m.created().toString());
         o.addProperty("updated", m.updated().toString());
         return o;

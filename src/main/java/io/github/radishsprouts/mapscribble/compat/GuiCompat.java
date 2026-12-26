@@ -305,12 +305,21 @@ public final class GuiCompat {
         g.raw().blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0f, 0f, size, size, size, size, tint);
     }
 
+    /** 横長のアイコン（図形の種類 12×9）を、テクスチャの実寸のまま描く。 */
+    public static void blitIconRect(Gfx g, Identifier texture, int x, int y, int w, int h, int tint) {
+        g.raw().blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0f, 0f, w, h, w, h, tint);
+    }
+
     public static void blitIcon(Gfx g, Identifier texture, int x, int y, int size) {
         blitIcon(g, texture, x, y, size, 0xFFFFFFFF);
     }
     //?} elif >=1.21.4 {
     /*public static void blitIcon(Gfx g, ResourceLocation texture, int x, int y, int size, int tint) {
         g.raw().blit(net.minecraft.client.renderer.RenderType::guiTextured, texture, x, y, 0f, 0f, size, size, size, size, tint);
+    }
+
+    public static void blitIconRect(Gfx g, ResourceLocation texture, int x, int y, int w, int h, int tint) {
+        g.raw().blit(net.minecraft.client.renderer.RenderType::guiTextured, texture, x, y, 0f, 0f, w, h, w, h, tint);
     }
 
     public static void blitIcon(Gfx g, ResourceLocation texture, int x, int y, int size) {
@@ -328,6 +337,17 @@ public final class GuiCompat {
         com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
     }
 
+    public static void blitIconRect(Gfx g, ResourceLocation texture, int x, int y, int w, int h, int tint) {
+        float a = ((tint >> 24) & 0xFF) / 255.0f;
+        float r = ((tint >> 16) & 0xFF) / 255.0f;
+        float gr = ((tint >> 8) & 0xFF) / 255.0f;
+        float b = (tint & 0xFF) / 255.0f;
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(r, gr, b, a);
+        g.raw().blit(texture, x, y, 0f, 0f, w, h, w, h);
+        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+    }
+
     public static void blitIcon(Gfx g, ResourceLocation texture, int x, int y, int size) {
         blitIcon(g, texture, x, y, size, 0xFFFFFFFF);
     }
@@ -341,6 +361,18 @@ public final class GuiCompat {
         com.mojang.blaze3d.systems.RenderSystem.setShaderTexture(0, texture);
         com.mojang.blaze3d.systems.RenderSystem.setShaderColor(r, gr, b, a);
         net.minecraft.client.gui.GuiComponent.blit(g.raw(), x, y, 0f, 0f, size, size, size, size);
+        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+    }
+
+    public static void blitIconRect(Gfx g, ResourceLocation texture, int x, int y, int w, int h, int tint) {
+        float a = ((tint >> 24) & 0xFF) / 255.0f;
+        float r = ((tint >> 16) & 0xFF) / 255.0f;
+        float gr = ((tint >> 8) & 0xFF) / 255.0f;
+        float b = (tint & 0xFF) / 255.0f;
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        com.mojang.blaze3d.systems.RenderSystem.setShaderTexture(0, texture);
+        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(r, gr, b, a);
+        net.minecraft.client.gui.GuiComponent.blit(g.raw(), x, y, 0f, 0f, w, h, w, h);
         com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
     }
 

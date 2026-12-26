@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.radishsprouts.mapscribble.model.MapPoint;
 import io.github.radishsprouts.mapscribble.model.Memo;
 import io.github.radishsprouts.mapscribble.model.MemoKind;
+import io.github.radishsprouts.mapscribble.model.ShapeKind;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -43,6 +44,30 @@ class MemoFileTest {
         String json = MemoFile.toJson(List.of(memo("", new MapPoint(0, 0))));
         assertTrue(json.contains("\"color\":\"#12AB34\""), json);
         assertTrue(json.contains("\"format\":1"), json);
+    }
+
+    @Test
+    void 図形の種類は往復で保たれ_通常のメモには書かれない() {
+        Memo shape = new Memo(UUID.randomUUID(), MemoKind.REGION,
+                List.of(new MapPoint(0, 0), new MapPoint(10, 0), new MapPoint(10, 10), new MapPoint(0, 10)),
+                0x12AB34, 2, 0f, "", 1.5f, true,
+                Instant.parse("2026-10-20T01:02:03Z"), Instant.parse("2026-10-20T04:05:06Z"), ShapeKind.RECT);
+        String json = MemoFile.toJson(List.of(shape));
+        assertTrue(json.contains("\"shape\":\"RECT\""), json);
+        assertEquals(ShapeKind.RECT, MemoFile.parse(json).memos().get(0).shape());
+
+        String plain = MemoFile.toJson(List.of(memo("", new MapPoint(0, 0))));
+        assertFalse(plain.contains("\"shape\""), plain);
+        assertEquals(null, MemoFile.parse(plain).memos().get(0).shape());
+    }
+
+    @Test
+    void 知らない図形の種類は通常のメモとして読む() {
+        String json = MemoFile.toJson(List.of(memo("", new MapPoint(0, 0), new MapPoint(1, 1))))
+                .replace("\"kind\":\"REGION\"", "\"kind\":\"REGION\",\"shape\":\"STAR\"");
+        MemoFile.ReadResult r = MemoFile.parse(json);
+        assertEquals(MemoFile.Status.OK, r.status());
+        assertEquals(null, r.memos().get(0).shape());
     }
 
     @Test

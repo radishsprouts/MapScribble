@@ -514,13 +514,14 @@ public final class ScribbleUi {
             return;
         }
         NoteEditScreen.Spec spec = new NoteEditScreen.Spec(draft.kind(), false, "", draft.color(),
-                FillLevel.nearest(draft.fillOpacity()), TextSize.nearest(draft.textScale()), draft.onMinimap());
+                FillLevel.nearest(draft.fillOpacity()), TextSize.nearest(draft.textScale()), draft.onMinimap(),
+                false, draft.shape());
         ScreenCompat.setScreen(new NoteEditScreen(parent, spec, new NoteEditScreen.Callbacks() {
             @Override
             public void confirm(NoteEditScreen.Result r) {
                 float fill = draft.kind() == MemoKind.REGION ? r.fill().opacity() : draft.fillOpacity();
                 Draft edited = new Draft(draft.kind(), draft.points(), r.color(), draft.width(), fill,
-                        r.size().scale(), r.onMinimap());
+                        r.size().scale(), r.onMinimap(), draft.shape());
                 controller.add(edited.toMemo(r.text()));
                 state.setColor(r.color());
                 if (draft.kind() == MemoKind.REGION) {
@@ -555,7 +556,7 @@ public final class ScribbleUi {
         }
         NoteEditScreen.Spec spec = new NoteEditScreen.Spec(memo.kind(), true, memo.text(), memo.color(),
                 FillLevel.nearest(memo.fillOpacity()), TextSize.nearest(memo.textScale()), memo.onMinimap(),
-                isPreSplit(memo));
+                isPreSplit(memo), memo.shape());
         ScreenCompat.setScreen(new NoteEditScreen(parent, spec, new NoteEditScreen.Callbacks() {
             @Override
             public void confirm(NoteEditScreen.Result r) {
@@ -563,7 +564,7 @@ public final class ScribbleUi {
                         ? r.fill().opacity() : memo.fillOpacity();
                 float scale = r.size() != TextSize.nearest(memo.textScale()) ? r.size().scale() : memo.textScale();
                 Memo after = new Memo(memo.id(), memo.kind(), memo.points(), r.color(), memo.width(), fill, r.text(),
-                        scale, r.onMinimap(), memo.created(), memo.updated());
+                        scale, r.onMinimap(), memo.created(), memo.updated(), memo.shape());
                 if (!after.equals(memo)) {
                     controller.update(memo, after);
                 }

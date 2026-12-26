@@ -2,6 +2,18 @@
 
 English version of [CHANGELOG.md](CHANGELOG.md). The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The CurseForge changelog shows this file's section first, followed by the Japanese one.
 
+## [0.7.0] - Unreleased
+
+You can now draw shapes: arrows, straight lines, rectangles and circles.
+
+### Added
+
+- A Shape tool in the top row of the toolbar (key 6; existing tool positions and keys 1-5 are unchanged). The bottom row offers 3 line widths, 4 shape kinds (arrow, straight line, rectangle, circle) and 10 colors
+- Drag from the start point to the end point to define the shape. Rectangles and circles use the two opposite corners (a circle is the ellipse inscribed in the dragged rectangle) and start with no fill (fill can be added later from the edit screen). The shape is previewed while dragging
+- Shapes that are too small (under 5 screen pixels in width or height for rectangles and circles, under 5 screen pixels long for arrows and straight lines) are cancelled without creating a note
+- Shape notes are stored in the same form as ordinary outlines and lines, so older versions can still read them as outlines and lines. They can also be shared with share codes
+- Rectangles and circles without fill are hit only on their outline by the eraser and edit tools (so notes inside them are not deleted by mistake)
+
 ## [0.6.0] - 2026-12-23
 
 You can now share handwritten notes with other players using short share codes.

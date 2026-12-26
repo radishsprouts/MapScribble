@@ -22,7 +22,7 @@ class BandLayoutTest {
     @Test
     void 上段は全道具で同じ数のボタンがある() {
         for (Tool tool : Tool.values()) {
-            assertEquals(5, count(tool, BandLayout.Kind.TOOL), tool.name());
+            assertEquals(6, count(tool, BandLayout.Kind.TOOL), tool.name());
             assertEquals(1, count(tool, BandLayout.Kind.UNDO));
             assertEquals(1, count(tool, BandLayout.Kind.REDO));
             assertEquals(1, count(tool, BandLayout.Kind.TEXT_VISIBILITY));
@@ -48,6 +48,12 @@ class BandLayoutTest {
         assertEquals(0, count(Tool.TEXT, BandLayout.Kind.FILL));
         assertEquals(10, count(Tool.TEXT, BandLayout.Kind.COLOR));
 
+        assertEquals(3, count(Tool.SHAPE, BandLayout.Kind.WIDTH));
+        assertEquals(4, count(Tool.SHAPE, BandLayout.Kind.SHAPE_KIND));
+        assertEquals(0, count(Tool.SHAPE, BandLayout.Kind.FILL));
+        assertEquals(10, count(Tool.SHAPE, BandLayout.Kind.COLOR));
+        assertTrue(BandLayout.hasSettings(Tool.SHAPE));
+
         for (Tool tool : new Tool[] {Tool.ERASER, Tool.EDIT}) {
             assertTrue(BandLayout.buildLowerCells(0, 0, tool).isEmpty(), tool.name());
             assertFalse(BandLayout.hasSettings(tool));
@@ -58,7 +64,7 @@ class BandLayoutTest {
     @Test
     void 上段の座標は設計書どおり() {
         var cells = BandLayout.buildCells(0, 0, Tool.ENCLOSE);
-        int[] toolX = {3, 23, 43, 63, 83};
+        int[] toolX = {3, 23, 43, 63, 83, 103};
         for (int i = 0; i < toolX.length; i++) {
             assertTrue(cells.contains(new BandLayout.Cell(BandLayout.Kind.TOOL, i, toolX[i], 3, 18, 18)), "道具" + i);
         }
@@ -108,6 +114,12 @@ class BandLayoutTest {
             assertTrue(textCells.contains(new BandLayout.Cell(BandLayout.Kind.TEXT_SIZE, i, aX[i], 25, 16, 13)));
         }
 
+        assertEquals(3, count(Tool.SHAPE, BandLayout.Kind.WIDTH));
+        assertEquals(4, count(Tool.SHAPE, BandLayout.Kind.SHAPE_KIND));
+        assertEquals(0, count(Tool.SHAPE, BandLayout.Kind.FILL));
+        assertEquals(10, count(Tool.SHAPE, BandLayout.Kind.COLOR));
+        assertTrue(BandLayout.hasSettings(Tool.SHAPE));
+
         for (Tool tool : new Tool[] {Tool.ERASER, Tool.EDIT}) {
             var seps = BandLayout.buildSeparators(0, 0, tool);
             assertEquals(4, seps.size(), "上段の区切り線だけ");
@@ -129,11 +141,15 @@ class BandLayoutTest {
     }
 
     @Test
-    void 図形の場所は空けてあり_押しても何も無い() {
+    void 図形は空けてあった場所103に入る() {
         for (Tool tool : Tool.values()) {
-            assertNull(BandLayout.cellAt(103 + 5, 3 + 5, 0, 0, tool));
-            assertNull(BandLayout.cellAt(103, 3, 0, 0, tool));
+            assertEquals(new BandLayout.Cell(BandLayout.Kind.TOOL, 5, 103, 3, 18, 18),
+                    BandLayout.cellAt(103 + 5, 3 + 5, 0, 0, tool), tool.name());
         }
+        // 図形の下段は太さ3・区切り57・種類4・区切り132・色10（設計書 AC166）
+        var seps = BandLayout.buildSeparators(0, 0, Tool.SHAPE);
+        assertTrue(seps.contains(new BandLayout.Separator(57, 25, 1, 13)));
+        assertTrue(seps.contains(new BandLayout.Separator(132, 25, 1, 13)));
     }
 
     @Test
@@ -266,6 +282,12 @@ class BandLayoutTest {
 
     @Test
     void 設定の無い道具の下段の灰色の文字の場所は帯の余白で_押してもボタンに当たらない() {
+        assertEquals(3, count(Tool.SHAPE, BandLayout.Kind.WIDTH));
+        assertEquals(4, count(Tool.SHAPE, BandLayout.Kind.SHAPE_KIND));
+        assertEquals(0, count(Tool.SHAPE, BandLayout.Kind.FILL));
+        assertEquals(10, count(Tool.SHAPE, BandLayout.Kind.COLOR));
+        assertTrue(BandLayout.hasSettings(Tool.SHAPE));
+
         for (Tool tool : new Tool[] {Tool.ERASER, Tool.EDIT}) {
             assertNull(BandLayout.cellAt(BandLayout.X + BandLayout.NO_SETTINGS_X + 10,
                     BandLayout.Y + BandLayout.NO_SETTINGS_Y + 2, tool));

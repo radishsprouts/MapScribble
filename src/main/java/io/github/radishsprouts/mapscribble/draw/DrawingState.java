@@ -2,6 +2,7 @@ package io.github.radishsprouts.mapscribble.draw;
 
 import io.github.radishsprouts.mapscribble.geom.ToggleButtonPlacement;
 import io.github.radishsprouts.mapscribble.model.Memo;
+import io.github.radishsprouts.mapscribble.model.ShapeKind;
 import io.github.radishsprouts.mapscribble.share.ShareSettings;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -35,6 +36,8 @@ public final class DrawingState {
 
     private boolean modeOn;
     private Tool tool = Tool.ENCLOSE;
+    /** 図形ツールで描く図形の種類（0.7.0）。 */
+    private ShapeKind shapeKind = ShapeKind.ARROW;
     private int color = DEFAULT_COLOR;
     /** 線の太さの段階（1〜3）。既定は中。 */
     private int width = 2;
@@ -91,6 +94,17 @@ public final class DrawingState {
     public void setTool(Tool tool) {
         if (this.tool != tool) {
             this.tool = tool;
+            changed();
+        }
+    }
+
+    public ShapeKind shapeKind() {
+        return shapeKind;
+    }
+
+    public void setShapeKind(ShapeKind shapeKind) {
+        if (shapeKind != null && this.shapeKind != shapeKind) {
+            this.shapeKind = shapeKind;
             changed();
         }
     }

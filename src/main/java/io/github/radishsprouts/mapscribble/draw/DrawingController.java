@@ -1,12 +1,14 @@
 package io.github.radishsprouts.mapscribble.draw;
 
 import io.github.radishsprouts.mapscribble.geom.Projection;
+import io.github.radishsprouts.mapscribble.geom.ShapeGeometry;
 import io.github.radishsprouts.mapscribble.geom.Shapes;
 import io.github.radishsprouts.mapscribble.geom.Simplify;
 import io.github.radishsprouts.mapscribble.geom.StrokeSampler;
 import io.github.radishsprouts.mapscribble.model.MapPoint;
 import io.github.radishsprouts.mapscribble.model.Memo;
 import io.github.radishsprouts.mapscribble.model.MemoKind;
+import io.github.radishsprouts.mapscribble.model.ShapeKind;
 import io.github.radishsprouts.mapscribble.store.MemoRepository;
 import io.github.radishsprouts.mapscribble.store.MoveDirection;
 import io.github.radishsprouts.mapscribble.store.MoveResult;
@@ -62,22 +64,46 @@ public final class DrawingController {
     record Move(List<UUID> ids, MoveDirection direction) implements HistoryEntry {
     }
 
-    /** 描いている最中の一筆。 */
+    /** 描いている最中の一筆。図形ツールの時は始点と今の位置から点列を生成する。 */
     public static final class ActiveStroke {
         private final MemoKind kind;
+        private final ShapeKind shapeKind;
         private final StrokeSampler sampler = new StrokeSampler();
+        private MapPoint start;
         private MapPoint cursor;
+        private double headMaxWorld;
 
         ActiveStroke(MemoKind kind) {
+            this(kind, null);
+        }
+
+        ActiveStroke(MemoKind kind, ShapeKind shapeKind) {
             this.kind = kind;
+            this.shapeKind = shapeKind;
         }
 
         public MemoKind kind() {
             return kind;
         }
 
-        /** 取り込み済みの点。 */
+        /** 図形ツールで描いている図形の種類。囲み・線の時は null。 */
+        public ShapeKind shapeKind() {
+            return shapeKind;
+        }
+
+        /** ドラッグの始点（図形ツールの時）。 */
+        public MapPoint start() {
+            return start;
+        }
+
+        /**
+         * 取り込み済みの点。図形ツールの時は、始点と今の位置から生成した図形の点列
+         * （描いている最中の見た目が、確定後の形と一致する）。
+         */
         public List<MapPoint> points() {
+            if (shapeKind != null && start != null && cursor != null) {
+                return ShapeGeometry.points(shapeKind, start, cursor, headMaxWorld);
+            }
             return sampler.points();
         }
 
@@ -445,7 +471,7 @@ public final class DrawingController {
 
     private static Memo withUpdated(Memo m) {
         return new Memo(m.id(), m.kind(), m.points(), m.color(), m.width(), m.fillOpacity(), m.text(), m.textScale(),
-                m.onMinimap(), m.created(), Instant.now());
+                m.onMinimap(), m.created(), Instant.now(), m.shape());
     }
 
     // ---- 一筆 ----
@@ -454,13 +480,19 @@ public final class DrawingController {
         return stroke;
     }
 
-    /** 一筆を始める（囲み・線のツールのとき）。 */
+    /** 一筆を始める（囲み・線・図形のツールのとき）。 */
     public void beginStroke(double px, double py, Projection projection) {
         Tool tool = state.tool();
         if (!tool.isStrokeTool()) {
             return;
         }
-        stroke = new ActiveStroke(tool == Tool.ENCLOSE ? MemoKind.REGION : MemoKind.LINE);
+        if (tool == Tool.SHAPE) {
+            ShapeKind shapeKind = state.shapeKind();
+            stroke = new ActiveStroke(shapeKind.memoKind(), shapeKind);
+            stroke.start = new MapPoint(projection.toWorldX(px), projection.toWorldZ(py));
+        } else {
+            stroke = new ActiveStroke(tool == Tool.ENCLOSE ? MemoKind.REGION : MemoKind.LINE);
+        }
         extendStroke(px, py, projection);
     }
 
@@ -470,8 +502,11 @@ public final class DrawingController {
             beginStroke(px, py, projection);
             return;
         }
-        stroke.sampler.add(px, py, projection);
+        if (stroke.shapeKind == null) {
+            stroke.sampler.add(px, py, projection);
+        }
         stroke.cursor = new MapPoint(projection.toWorldX(px), projection.toWorldZ(py));
+        stroke.headMaxWorld = projection.pixelsToWorld(ShapeGeometry.ARROW_HEAD_MAX_PIXELS);
     }
 
     /** 描いている最中の一筆を捨てる。 */
@@ -491,6 +526,9 @@ public final class DrawingController {
         if (finished == null) {
             return false;
         }
+        if (finished.shapeKind() != null) {
+            return finishShape(finished, projection);
+        }
         double tolerance = projection.pixelsToWorld(Simplify.TOLERANCE_PIXELS);
         List<MapPoint> points = Simplify.rdp(finished.points(), tolerance);
         if (finished.kind() == MemoKind.REGION) {
@@ -504,6 +542,30 @@ public final class DrawingController {
             return false;
         }
         submit(newDraft(finished.kind(), points));
+        return true;
+    }
+
+    /**
+     * 図形を確定する。生成した点列は間引かず、ドラッグの大きさ（画面ピクセル）で成立を判定する。
+     * 四角・円の塗りは無しから始める（編集画面で後から付けられる）。
+     */
+    private boolean finishShape(ActiveStroke finished, Projection projection) {
+        MapPoint start = finished.start();
+        MapPoint end = finished.cursor();
+        if (start == null || end == null) {
+            return false;
+        }
+        double widthPixels = Math.abs(end.x() - start.x()) * projection.scale();
+        double heightPixels = Math.abs(end.z() - start.z()) * projection.scale();
+        if (!ShapeGeometry.isValid(finished.shapeKind(), widthPixels, heightPixels)) {
+            boolean area = finished.shapeKind() == ShapeKind.RECT || finished.shapeKind() == ShapeKind.CIRCLE;
+            state.notice(area ? NOTICE_TOO_SMALL : NOTICE_TOO_SHORT);
+            return false;
+        }
+        List<MapPoint> points = ShapeGeometry.points(finished.shapeKind(), start, end,
+                projection.pixelsToWorld(ShapeGeometry.ARROW_HEAD_MAX_PIXELS));
+        submit(new Draft(finished.kind(), points, state.color(), state.width(), 0f, state.textScale(),
+                state.onMinimap(), finished.shapeKind()));
         return true;
     }
 

@@ -26,7 +26,7 @@ import net.minecraft.client.input.KeyEvent;
 
 /**
  * 操作設定に出るキー。手書きモードの切替は既定で未割り当て。
- * ツールの切替は 1〜5（囲み・線・文字・消しゴム・編集）。
+ * ツールの切替は 1〜6（囲み・線・文字・消しゴム・編集・図形）。
  */
 public final class ScribbleKeys {
     private static KeyMapping toggle;
@@ -45,7 +45,7 @@ public final class ScribbleKeys {
 
         toggle = new KeyMapping("key.mapscribble.toggle_mode", InputConstants.UNKNOWN.getValue(), category);
         int[] defaults = {InputConstants.KEY_1, InputConstants.KEY_2, InputConstants.KEY_3, InputConstants.KEY_4,
-                InputConstants.KEY_5};
+                InputConstants.KEY_5, InputConstants.KEY_6};
         Tool[] order = Tool.values();
         tools = new KeyMapping[order.length];
         for (int i = 0; i < order.length; i++) {

@@ -5,6 +5,7 @@ import com.google.gson.JsonParser;
 import io.github.radishsprouts.mapscribble.draw.DrawingState;
 import io.github.radishsprouts.mapscribble.draw.Tool;
 import io.github.radishsprouts.mapscribble.geom.ToggleButtonPlacement;
+import io.github.radishsprouts.mapscribble.model.ShapeKind;
 import io.github.radishsprouts.mapscribble.share.ShareSettings;
 import io.github.radishsprouts.mapscribble.store.MemoFile;
 import java.io.IOException;
@@ -27,6 +28,7 @@ public final class UiPrefs {
     public static String toJson(DrawingState state) {
         JsonObject o = new JsonObject();
         o.addProperty("tool", state.tool().name());
+        o.addProperty("shapeKind", state.shapeKind().name());
         o.addProperty("color", state.color());
         o.addProperty("width", state.width());
         o.addProperty("fillOpacity", state.fillOpacity());
@@ -97,6 +99,12 @@ public final class UiPrefs {
             }
         } catch (RuntimeException ignored) {
             // 知らないツール名は無視
+        }
+        if (isString(o, "shapeKind")) {
+            ShapeKind shapeKind = ShapeKind.fromName(o.get("shapeKind").getAsString());
+            if (shapeKind != null) {
+                state.setShapeKind(shapeKind);
+            }
         }
         if (isNumber(o, "color")) {
             state.setColor(o.get("color").getAsInt());

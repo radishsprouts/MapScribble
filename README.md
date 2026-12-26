@@ -2,7 +2,7 @@
 
 JourneyMap・Xaero's World Map・FTB Chunks の全画面マップに、手書きでメモを描ける Fabric / Forge / NeoForge 対応のクライアント MOD です（Minecraft 1.18.2 / 1.19.2 / 1.20.1 / 1.20.6 / 1.21.1 / 1.21.4 / 1.21.11 / 26.1.2 / 26.2 / 26.3）。[English summary is at the bottom.](#english-summary)
 
-主な機能は、**地図の区画を手書きで囲み、文字を付ける**ことです。ほかに、線を引く・文字だけを置くこともできます。メモは自分のクライアントにだけ保存されます。自分で共有コードを書き出した時だけ、選んだメモをほかのプレイヤーに渡せます（0.6.0 から）。
+主な機能は、**地図の区画を手書きで囲み、文字を付ける**ことです。ほかに、線を引く・文字だけを置く・図形（矢印・直線・四角・円、0.7.0 から）を描くこともできます。メモは自分のクライアントにだけ保存されます。自分で共有コードを書き出した時だけ、選んだメモをほかのプレイヤーに渡せます（0.6.0 から）。
 
 ## できること
 
@@ -110,11 +110,12 @@ Forge・NeoForge の列は、その構成のビルドに使う Forge・NeoForge 
 
 帯に並ぶボタンは次のとおりです。
 
-- 上段: 道具5つ（囲み・線・文字・消しゴム・編集）／元に戻す・やり直す／文字だけの表示・非表示／メモ全体の表示・非表示／メニュー／手書きモードを終える（右端の、上下2段にまたがる縦長のボタン）
+- 上段: 道具6つ（囲み・線・文字・消しゴム・編集・図形）／元に戻す・やり直す／文字だけの表示・非表示／メモ全体の表示・非表示／メニュー／手書きモードを終える（右端の、上下2段にまたがる縦長のボタン）
 - 下段: 選んでいる道具に合わせて変わります
   - 囲み: 線の太さ3段／塗りの濃さ4段（なし・うすい・ふつう・こい）／色10色
   - 線: 線の太さ3段／色10色
   - 文字: 文字の大きさ3段（小・中・大）／色10色
+  - 図形: 線の太さ3段／図形の種類4つ（矢印・直線・四角・円）／色10色
   - 消しゴム・編集: 設定は無く、「この道具に設定はありません」と出ます
 
 ### 道具
@@ -126,8 +127,9 @@ Forge・NeoForge の列は、その構成のビルドに使う Forge・NeoForge 
 | 文字 | 3 | クリックした場所に文字を置く |
 | 消しゴム | 4 | クリックしたメモを消す |
 | 編集 | 5 | クリックしたメモの文字や色を直す（削除もここから） |
+| 図形 | 6 | ドラッグの始点から終点までで矢印・直線・四角・円を描く（0.7.0 から。四角と円は対角2点で、塗りは無しから始まる） |
 
-キーは操作設定で変えられます。囲みが小さすぎる場合や、線が短すぎる場合は、メモを作らずに取り消します。
+キーは操作設定で変えられます。囲みが小さすぎる場合や、線・図形が小さすぎる場合は、メモを作らずに取り消します。
 
 ### 色・太さ・文字の大きさ
 
@@ -386,13 +388,13 @@ MIT（[LICENSE](LICENSE)）。JourneyMap の API は MapScribble の jar に同�
 
 ## English summary
 
-MapScribble lets you draw handwritten notes on the fullscreen map of JourneyMap, Xaero's World Map or FTB Chunks: outline an area by hand and attach text to it (the main feature), draw lines, or place text. Notes are stored only on your own client (nothing is sent unless you export notes as a share code, since 0.6.0), under `<.minecraft>/mapscribble/saves/<world folder>/` in singleplayer and `<.minecraft>/mapscribble/servers/<server address>/` in multiplayer, one file per dimension.
+MapScribble lets you draw handwritten notes on the fullscreen map of JourneyMap, Xaero's World Map or FTB Chunks: outline an area by hand and attach text to it (the main feature), draw lines, place text, or draw shapes (arrows, straight lines, rectangles and circles, since 0.7.0). Notes are stored only on your own client (nothing is sent unless you export notes as a share code, since 0.6.0), under `<.minecraft>/mapscribble/saves/<world folder>/` in singleplayer and `<.minecraft>/mapscribble/servers/<server address>/` in multiplayer, one file per dimension.
 
 - Minecraft 1.18.2 / 1.19.2 / 1.20.1 / 1.20.6 / 1.21.1 / 1.21.4 / 1.21.11 / 26.1.2 / 26.2 / 26.3 on Fabric, Forge and NeoForge (25 combinations; 1.18.2 and 1.19.2 on Fabric and Forge are new in 0.5.0; see the support table above), Java 17 / 21 / 25 depending on the Minecraft version. Fabric builds need Fabric API. No map mod is declared as a hard dependency: any one of JourneyMap, Xaero's World Map or FTB Chunks is enough (client side only; nothing to install on the server).
 - Minimaps: JourneyMap (as JourneyMap overlays) and Xaero's Minimap (drawn by MapScribble inside the minimap frame) are supported. FTB Chunks' minimap is not. The 1.20.6 builds do not use the JourneyMap API (no 2.0 distribution for that version), so they draw on the JourneyMap fullscreen map by calling JourneyMap's own classes directly and do not show notes on the JourneyMap minimap.
-- Turn on scribble mode with the pencil button: in the right column of the fullscreen map with JourneyMap's official plugin, or at the top right of the screen with Xaero's World Map and FTB Chunks. Tool keys are 1 to 5 (outline, line, text, eraser, edit), and Ctrl+Z / Ctrl+Y undo and redo. The mode-toggle key is unassigned by default (Controls, category MapScribble).
+- Turn on scribble mode with the pencil button: in the right column of the fullscreen map with JourneyMap's official plugin, or at the top right of the screen with Xaero's World Map and FTB Chunks. Tool keys are 1 to 6 (outline, line, text, eraser, edit, shape), and Ctrl+Z / Ctrl+Y undo and redo. The mode-toggle key is unassigned by default (Controls, category MapScribble).
 - The pencil button that MapScribble draws itself (Xaero's World Map, FTB Chunks, JourneyMap without its official plugin) can be moved: drag it with the left button, or Shift+click it and click again to place it; right-click resets it, and Esc cancels a move. Releasing the button without moving still toggles scribble mode. The position is remembered per map mod as a distance from the nearest screen edge. The buttons in JourneyMap's right column cannot be moved.
-- The tool band can be dragged anywhere on the screen by its empty area, and remembers where you put it. The top row holds the five tools, undo / redo, a text-only visibility toggle, an overall visibility toggle, the menu button and the exit button. The bottom row changes with the selected tool (line width, fill opacity for outlines, text size, and ten colors). Note text can be up to 1000 characters. A hint line below the band shows what the selected tool does and short notices; it sits above the band when the band is near the bottom edge of the screen. UI texts are available in 10 languages.
+- The tool band can be dragged anywhere on the screen by its empty area, and remembers where you put it. The top row holds the six tools, undo / redo, a text-only visibility toggle, an overall visibility toggle, the menu button and the exit button. The bottom row changes with the selected tool (line width, fill opacity for outlines, shape kind, text size, and ten colors). Note text can be up to 1000 characters. A hint line below the band shows what the selected tool does and short notices; it sits above the band when the band is near the bottom edge of the screen. UI texts are available in 10 languages.
 - The menu button opens a list with "Notebooks…" (multiplayer only; in singleplayer notes are already kept per world) and "Share…" (since 0.6.0; also available in singleplayer unless `shareEnabled` is set to `false` in `config/mapscribble-ui.json`).
 - Share codes (0.6.0): export notes as a short code (visible on the map, all in this dimension, or picked directly on the map), preview and import codes (with single-step undo for all imported notes), and copy or delete codes you exported from My Codes (`<.minecraft>/mapscribble/shares.json`). MapScribble only connects when you press Export, Preview or Delete; see Network & Data below.
 - Notes are separated by the address you connected to, not by the map mod's own per-server folders. Since 0.4.0, on a proxy network (Velocity and the like), when the world seed hash of the same dimension changes within one connection, that address is split automatically: each backend server gets its own notebook (a folder `nb-…` under the address folder, recorded in `notebooks.json`). Ordinary servers and singleplayer behave as before. You can turn the split on or off, switch notebooks (with the list focused, Up / Down moves the cursor and Enter switches), create new ones and rename them on the Notebooks screen (menu button, "Notebooks…"). No notebook is ever deleted.

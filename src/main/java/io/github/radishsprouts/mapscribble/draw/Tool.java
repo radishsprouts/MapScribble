@@ -11,10 +11,12 @@ public enum Tool {
     /** クリックしたメモを消す。 */
     ERASER,
     /** クリックしたメモの文字・色を直す。 */
-    EDIT;
+    EDIT,
+    /** ドラッグで図形（矢印・直線・四角・円）を描く（0.7.0）。並びの最後に置き、既存のキー1〜5を変えない。 */
+    SHAPE;
 
     /** ドラッグで描くツールか。 */
     public boolean isStrokeTool() {
-        return this == ENCLOSE || this == LINE;
+        return this == ENCLOSE || this == LINE || this == SHAPE;
     }
 }

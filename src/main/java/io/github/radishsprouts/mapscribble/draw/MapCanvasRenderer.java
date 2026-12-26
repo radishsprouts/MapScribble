@@ -293,7 +293,9 @@ public final class MapCanvasRenderer {
         List<MapPoint> points = stroke.points();
         int n = points.size();
         MapPoint cursor = stroke.cursor();
-        boolean extra = cursor != null && (cursor.x() != points.get(n - 1).x() || cursor.z() != points.get(n - 1).z());
+        // 図形の点列は今の位置まで含めて生成済みなので、カーソルを足さない
+        boolean extra = stroke.shapeKind() == null && cursor != null
+                && (cursor.x() != points.get(n - 1).x() || cursor.z() != points.get(n - 1).z());
         int total = n + (extra ? 1 : 0);
         double[] sx = new double[total];
         double[] sy = new double[total];
@@ -307,8 +309,9 @@ public final class MapCanvasRenderer {
             sy[n] = view.screenY(cursor.x(), cursor.z());
         }
         int thickness = Math.round(MemoStyle.strokePixels(state.width()));
-        drawPolyline(gfx, sx, sy, total, false, thickness, MemoStyle.argb(state.color(), 1f), clip);
-        if (stroke.kind() == MemoKind.REGION && total >= 2) {
+        boolean closedShape = stroke.shapeKind() != null && stroke.kind() == MemoKind.REGION;
+        drawPolyline(gfx, sx, sy, total, closedShape, thickness, MemoStyle.argb(state.color(), 1f), clip);
+        if (stroke.shapeKind() == null && stroke.kind() == MemoKind.REGION && total >= 2) {
             drawSegment(gfx, sx[total - 1], sy[total - 1], sx[0], sy[0], mapFrame.guiScale(),
                     MemoStyle.argb(state.color(), 0.5f), clip);
         }

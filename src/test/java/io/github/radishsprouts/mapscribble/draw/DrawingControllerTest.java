@@ -10,6 +10,7 @@ import io.github.radishsprouts.mapscribble.geom.Projection;
 import io.github.radishsprouts.mapscribble.model.MapPoint;
 import io.github.radishsprouts.mapscribble.model.Memo;
 import io.github.radishsprouts.mapscribble.model.MemoKind;
+import io.github.radishsprouts.mapscribble.model.ShapeKind;
 import io.github.radishsprouts.mapscribble.store.MemoRepository;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -285,6 +286,48 @@ class DrawingControllerTest {
         // 文字入力の画面が確定した体で追加
         controller.add(drafts.get(0).toMemo("文字"));
         assertEquals("文字", repo.list.get(0).text());
+    }
+
+    @Test
+    void 図形をドラッグして離すと図形メモが追加される() {
+        state.setTool(Tool.SHAPE);
+        state.setShapeKind(ShapeKind.RECT);
+        stroke(100, 100, 200, 180);
+        // 描いている最中も確定後の形が見える
+        assertEquals(4, controller.activeStroke().points().size());
+        assertTrue(controller.finishStroke(ONE));
+        Memo m = repo.list.get(0);
+        assertEquals(MemoKind.REGION, m.kind());
+        assertEquals(ShapeKind.RECT, m.shape());
+        assertEquals(4, m.points().size());
+        assertEquals(0f, m.fillOpacity(), "四角の塗りは無しから始まる");
+    }
+
+    @Test
+    void 矢印は線として保存され図形の種類が残る() {
+        state.setTool(Tool.SHAPE);
+        state.setShapeKind(ShapeKind.ARROW);
+        stroke(100, 100, 300, 100);
+        assertTrue(controller.finishStroke(ONE));
+        Memo m = repo.list.get(0);
+        assertEquals(MemoKind.LINE, m.kind());
+        assertEquals(ShapeKind.ARROW, m.shape());
+        assertEquals(5, m.points().size());
+    }
+
+    @Test
+    void 小さすぎる図形は捨ててお知らせを出す() {
+        state.setTool(Tool.SHAPE);
+        state.setShapeKind(ShapeKind.CIRCLE);
+        stroke(100, 100, 103, 200);
+        assertFalse(controller.finishStroke(ONE));
+        assertEquals(0, repo.list.size());
+        assertEquals(List.of(DrawingController.NOTICE_TOO_SMALL), notices);
+
+        state.setShapeKind(ShapeKind.LINE);
+        stroke(100, 100, 102, 102);
+        assertFalse(controller.finishStroke(ONE));
+        assertEquals(List.of(DrawingController.NOTICE_TOO_SMALL, DrawingController.NOTICE_TOO_SHORT), notices);
     }
 
     @Test

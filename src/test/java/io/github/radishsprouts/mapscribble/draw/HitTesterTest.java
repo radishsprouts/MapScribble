@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import io.github.radishsprouts.mapscribble.model.MapPoint;
 import io.github.radishsprouts.mapscribble.model.Memo;
 import io.github.radishsprouts.mapscribble.model.MemoKind;
+import io.github.radishsprouts.mapscribble.model.ShapeKind;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -114,6 +115,22 @@ class HitTesterTest {
         assertSame(above, HitTester.find(List.of(below, above), 10, 10, 1.0, 2.0, MEASURE));
         // (0.5, 0.5) から上のメモの輪郭（5, 5）までは約 6.4 で、許容の 6 ブロックを超える。下のメモの内側だけに当たる
         assertSame(below, HitTester.find(List.of(below, above), 0.5, 0.5, 1.0, 2.0, MEASURE));
+    }
+
+    @Test
+    void 塗りの無い図形は輪郭だけ当たり_塗りを付けると内側も当たる() {
+        Instant now = Instant.EPOCH;
+        List<MapPoint> corners = List.of(new MapPoint(0, 0), new MapPoint(100, 0),
+                new MapPoint(100, 100), new MapPoint(0, 100));
+        Memo shape = new Memo(UUID.randomUUID(), MemoKind.REGION, corners, 0xFF6E61, 2, 0f, "", 1.5f,
+                true, now, now, ShapeKind.RECT);
+        // 内側の真ん中は当たらない（内側の別メモを消せるように）
+        assertNull(HitTester.find(List.of(shape), 50, 50, 1.0, 2.0, MEASURE));
+        // 輪郭の近くは当たる
+        assertSame(shape, HitTester.find(List.of(shape), 50, 2, 1.0, 2.0, MEASURE));
+        Memo filled = new Memo(shape.id(), MemoKind.REGION, corners, 0xFF6E61, 2, 0.3f, "", 1.5f,
+                true, now, now, ShapeKind.RECT);
+        assertSame(filled, HitTester.find(List.of(filled), 50, 50, 1.0, 2.0, MEASURE));
     }
 
     @Test

@@ -37,14 +37,15 @@ public final class BandLayout {
 
     /** ボタンの種類。 */
     public enum Kind {
-        TOOL, UNDO, REDO, TEXT_VISIBILITY, VISIBILITY, MENU, EXIT, WIDTH, TEXT_SIZE, FILL, COLOR
+        TOOL, UNDO, REDO, TEXT_VISIBILITY, VISIBILITY, MENU, EXIT, WIDTH, TEXT_SIZE, FILL, COLOR, SHAPE_KIND
     }
 
     /**
      * 帯の中の 1 つの要素。座標は画面（GUI）の絶対座標。
      *
      * @param index TOOL は {@code Tool.ordinal()}、WIDTH は 1〜3 の太さ、TEXT_SIZE は 0〜2 の大きさ、
-     *              FILL は 0〜3 の塗り（{@link FillLevel} の順）、COLOR は色の順番（0〜9）。それ以外は 0
+     *              FILL は 0〜3 の塗り（{@link FillLevel} の順）、COLOR は色の順番（0〜9）、
+     *              SHAPE_KIND は図形の種類（{@code ShapeKind.ordinal()}）。それ以外は 0
      */
     public record Cell(Kind kind, int index, int x, int y, int w, int h) {
         public boolean contains(double px, double py) {
@@ -63,13 +64,14 @@ public final class BandLayout {
         }
     }
 
-    /** 上段（設計書 3.1.1 の表）。図形（x103）は 0.7.0 で入るので、0.4.0 では場所だけ空けてセルを作らない。 */
+    /** 上段（設計書 3.1.1 の表）。図形（x103）は 0.7.0 で入れた。既存のボタンの位置は変えていない。 */
     private static final List<Slot> UPPER = List.of(
             new Slot(Kind.TOOL, 0, 3, 3, BUTTON, BUTTON),
             new Slot(Kind.TOOL, 1, 23, 3, BUTTON, BUTTON),
             new Slot(Kind.TOOL, 2, 43, 3, BUTTON, BUTTON),
             new Slot(Kind.TOOL, 3, 63, 3, BUTTON, BUTTON),
             new Slot(Kind.TOOL, 4, 83, 3, BUTTON, BUTTON),
+            new Slot(Kind.TOOL, 5, 103, 3, BUTTON, BUTTON),
             new Slot(Kind.UNDO, 0, 126, 3, BUTTON, BUTTON),
             new Slot(Kind.REDO, 0, 146, 3, BUTTON, BUTTON),
             new Slot(Kind.TEXT_VISIBILITY, 0, 169, 3, BUTTON, BUTTON),
@@ -86,7 +88,7 @@ public final class BandLayout {
 
     /** 下段 A 枠の x（太さ・文字の大きさ）。 */
     private static final int[] A_X = {3, 21, 39};
-    /** 下段 B 枠の x（塗り）。 */
+    /** 下段 B 枠の x（塗り・図形の種類）。 */
     private static final int[] B_X = {60, 78, 96, 114};
     private static final int COLOR_X = 135;
     private static final int COLOR_STEP = 9;
@@ -96,18 +98,19 @@ public final class BandLayout {
     /** 下段に出る枠。道具ごとに決まる。 */
     private enum LowerA { NONE, WIDTH, TEXT_SIZE }
 
-    private record Lower(LowerA a, boolean fill, boolean color) {
+    private record Lower(LowerA a, boolean fill, boolean shapeKind, boolean color) {
         boolean any() {
-            return a != LowerA.NONE || fill || color;
+            return a != LowerA.NONE || fill || shapeKind || color;
         }
     }
 
     private static Lower lowerOf(Tool tool) {
         return switch (tool) {
-            case ENCLOSE -> new Lower(LowerA.WIDTH, true, true);
-            case LINE -> new Lower(LowerA.WIDTH, false, true);
-            case TEXT -> new Lower(LowerA.TEXT_SIZE, false, true);
-            case ERASER, EDIT -> new Lower(LowerA.NONE, false, false);
+            case ENCLOSE -> new Lower(LowerA.WIDTH, true, false, true);
+            case LINE -> new Lower(LowerA.WIDTH, false, false, true);
+            case TEXT -> new Lower(LowerA.TEXT_SIZE, false, false, true);
+            case ERASER, EDIT -> new Lower(LowerA.NONE, false, false, false);
+            case SHAPE -> new Lower(LowerA.WIDTH, false, true, true);
         };
     }
 
@@ -147,6 +150,11 @@ public final class BandLayout {
                 cells.add(new Cell(Kind.FILL, i, bx + B_X[i], y, 16, LOWER_H));
             }
         }
+        if (lower.shapeKind()) {
+            for (int i = 0; i < 4; i++) {
+                cells.add(new Cell(Kind.SHAPE_KIND, i, bx + B_X[i], y, 16, LOWER_H));
+            }
+        }
         if (lower.color()) {
             for (int i = 0; i < NoteColor.values().length; i++) {
                 cells.add(new Cell(Kind.COLOR, i, bx + COLOR_X + i * COLOR_STEP, y, 8, LOWER_H));
@@ -169,7 +177,7 @@ public final class BandLayout {
             list.add(new Separator(bx + s[0], by + s[1], s[2], s[3]));
         }
         Lower lower = lowerOf(tool);
-        if (lower.a() != LowerA.NONE && lower.fill()) {
+        if (lower.a() != LowerA.NONE && (lower.fill() || lower.shapeKind())) {
             list.add(new Separator(bx + A_B_SEPARATOR_X, by + LOWER_Y, 1, LOWER_H));
         }
         if (lower.color()) {

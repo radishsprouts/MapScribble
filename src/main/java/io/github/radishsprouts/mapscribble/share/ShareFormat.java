@@ -234,7 +234,7 @@ public final class ShareFormat {
         List<Memo> out = new ArrayList<>(memos.size());
         for (Memo m : memos) {
             out.add(new Memo(UUID.randomUUID(), m.kind(), m.points(), m.color(), m.width(), m.fillOpacity(),
-                    m.text(), m.textScale(), m.onMinimap(), m.created(), m.updated()));
+                    m.text(), m.textScale(), m.onMinimap(), m.created(), m.updated(), m.shape()));
         }
         return List.copyOf(out);
     }
@@ -291,7 +291,7 @@ public final class ShareFormat {
             Memo parsed = MemoFile.memoFromJson(o);
             Memo reassigned = new Memo(UUID.randomUUID(), parsed.kind(), parsed.points(), parsed.color(),
                     parsed.width(), parsed.fillOpacity(), parsed.text(), parsed.textScale(), parsed.onMinimap(),
-                    parsed.created(), parsed.updated());
+                    parsed.created(), parsed.updated(), parsed.shape());
             return ShareResult.success(reassigned);
         } catch (RuntimeException e) {
             return ShareResult.error(ShareFailure.INVALID_RESPONSE, "invalid_memo_value");

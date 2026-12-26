@@ -4,6 +4,7 @@ import io.github.radishsprouts.mapscribble.geom.Shapes;
 import io.github.radishsprouts.mapscribble.model.MapPoint;
 import io.github.radishsprouts.mapscribble.model.Memo;
 import io.github.radishsprouts.mapscribble.model.MemoKind;
+import io.github.radishsprouts.mapscribble.model.ShapeKind;
 
 /** 地図上のメモの見た目の値（画面設計書 3.3）。全画面マップとミニマップで同じ値を使う。 */
 public final class MemoStyle {
@@ -37,7 +38,7 @@ public final class MemoStyle {
         return !isBlack(color);
     }
 
-    /** 文字・線のアンカー: 囲みは重心、線は点列の中ほどの点、文字は置いた点。 */
+    /** 文字・線のアンカー: 囲みは重心、線は点列の中ほどの点、文字は置いた点。矢印・直線の図形は始点と終点の中点。 */
     public static MapPoint anchor(Memo memo) {
         if (memo.points().isEmpty()) {
             return new MapPoint(0, 0);
@@ -46,6 +47,12 @@ public final class MemoStyle {
             return Shapes.centroid(memo.points());
         }
         if (memo.kind() == MemoKind.LINE) {
+            if ((memo.shape() == ShapeKind.ARROW || memo.shape() == ShapeKind.LINE)
+                    && memo.points().size() >= 2) {
+                MapPoint a = memo.points().get(0);
+                MapPoint b = memo.points().get(1);
+                return new MapPoint((a.x() + b.x()) / 2.0, (a.z() + b.z()) / 2.0);
+            }
             return memo.points().get(memo.points().size() / 2);
         }
         return memo.points().get(0);

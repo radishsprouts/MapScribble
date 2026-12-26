@@ -7,6 +7,7 @@ import io.github.radishsprouts.mapscribble.compat.GuiCompat;
 import io.github.radishsprouts.mapscribble.compat.ScreenCompat;
 import io.github.radishsprouts.mapscribble.compat.WidgetCompat;
 import io.github.radishsprouts.mapscribble.model.MemoKind;
+import io.github.radishsprouts.mapscribble.model.ShapeKind;
 import java.util.Arrays;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
@@ -36,11 +37,17 @@ import net.minecraft.network.chat.Component;
 public final class NoteEditScreen extends Screen {
     /** 画面を開く時の値。 */
     public record Spec(MemoKind kind, boolean edit, String text, int color, FillLevel fill, TextSize size,
-                       boolean onMinimap, boolean preSplit) {
+                       boolean onMinimap, boolean preSplit, ShapeKind shape) {
         /** 分ける前のメモではない（新規・メモ帳のメモ）場合の値。 */
         public Spec(MemoKind kind, boolean edit, String text, int color, FillLevel fill, TextSize size,
                     boolean onMinimap) {
-            this(kind, edit, text, color, fill, size, onMinimap, false);
+            this(kind, edit, text, color, fill, size, onMinimap, false, null);
+        }
+
+        /** 図形ではない通常のメモの場合の値。 */
+        public Spec(MemoKind kind, boolean edit, String text, int color, FillLevel fill, TextSize size,
+                    boolean onMinimap, boolean preSplit) {
+            this(kind, edit, text, color, fill, size, onMinimap, preSplit, null);
         }
     }
 
@@ -87,7 +94,9 @@ public final class NoteEditScreen extends Screen {
 
     public NoteEditScreen(Screen parent, Spec spec, Callbacks callbacks) {
         super(Texts.tr((spec.edit() ? "mapscribble.screen.title.edit." : "mapscribble.screen.title.")
-                + (spec.kind() == MemoKind.TEXT ? "text" : (spec.kind() == MemoKind.REGION ? "enclose" : "line"))));
+                + (spec.shape() != null ? "shape"
+                        : spec.kind() == MemoKind.TEXT ? "text"
+                        : (spec.kind() == MemoKind.REGION ? "enclose" : "line"))));
         this.parent = parent;
         this.spec = spec;
         this.callbacks = callbacks;

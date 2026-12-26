@@ -520,6 +520,7 @@ public final class ScreenMapHost {
         switch (tool) {
             case ENCLOSE:
             case LINE:
+            case SHAPE:
                 leftMouseDown = true;
                 lastMouseX = mouseX;
                 lastMouseY = mouseY;
